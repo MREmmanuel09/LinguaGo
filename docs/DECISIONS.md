@@ -72,6 +72,7 @@
 | 060 | Migración a Kotlin Multiplatform con módulos compartidos y shells nativos | Aprobado |
 | 061 | UI compartida con Compose Multiplatform y shell SwiftUI | Aprobado |
 | 062 | Respaldo cifrado portable entre plataformas | Aprobado |
+| 063 | Alcance iPad y versionado de la release KMP | Aprobado |
 
 ---
 ## ADR-000: Convención del registro de decisiones
@@ -2826,3 +2827,48 @@ lo que cambia es el modelo de clave para que el respaldo sea portable.
 - El secreto de recuperación se convierte en un dato crítico del usuario; la
   UI debe explicarlo sin fricción excesiva (I3).
 - ADR-014 se extiende; no se invalida.
+
+---
+
+## ADR-063: alcance iPad y versionado de la release KMP
+
+- **Fecha:** 2026-11-22
+- **Estado:** Aceptada
+- **Se aplica en:** `iosApp`, `app`, release dual y documentación de producto.
+- **Relacionado con:** ADR-017/ADR-057 (flavors y distribución), ADR-060
+  (migración KMP), ADR-062 (respaldo portable).
+
+### Contexto
+
+La Fase 0 dejó abiertas dos decisiones de producto que condicionan el shell
+iOS, las pruebas y la estrategia de release: el soporte de iPad (D6) y si la
+primera release multiplataforma comparte la versión 4.0.0 de Android o usa un
+1.0.0 propio (D7). La cobertura de dispositivos ya no es el criterio; se
+prioriza cerrar la paridad con un alcance acotado.
+
+### Decisión
+
+1. **D6: iPhone-only en la v1.** La app se publica para iPhone (iOS 17+) y
+   corre en modo compatibilidad en iPad. No se diseña un layout adaptativo ni
+   se añaden capturas/QA de iPad en la primera release. iPad se reevalúa
+   después de la paridad, con métricas de uso y sin cambiar la arquitectura.
+2. **D7: versión 4.0.0 unificada.** Android e iOS comparten `versionName`
+   (`4.0.0`) y etiqueta (`v4.0.0`); cada plataforma mantiene su build number
+   (`versionCode` Android y `CFBundleVersion` iOS) derivado del mismo commit.
+   No se publica un iOS 1.0.0 separado.
+
+### Alternativas consideradas
+
+- **Universal desde el inicio:** añade layout adaptativo, capturas, QA y
+  tiempo de Fase 5 sin validar todavía el producto en iPad.
+- **iOS 1.0.0 separado:** complica la matriz de soporte, el discurso de
+  producto y la correlación de errores/sync con Android 4.x.
+
+### Consecuencias
+
+- Menos alcance en la beta y una sola historia de versión para soporte,
+  telemetría y respaldos.
+- El shell iOS puede asumir tamaño de iPhone; si más adelante se soporta
+  iPad, se revisa este ADR.
+- Los pipelines deben publicar la misma etiqueta y versión de producto en
+  ambas tiendas, con build numbers independientes.

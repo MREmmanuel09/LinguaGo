@@ -1,12 +1,13 @@
 # Plan de migración a Kotlin Multiplatform (Android + iOS)
 
-> **Estado:** aprobado para ejecución (D1–D5) · **Fecha:** 2026-11-20
+> **Estado:** Fase 0 en curso (spikes 1–2 ejecutados; 3–6 bloqueados por hardware Apple); decisiones D1–D7 cerradas · **Fecha:** 2026-11-22
 > **Decisiones ratificadas:** D1 Compose Multiplatform · D2 iOS 17.0 ·
 > D3 beta universal y release decidido con medidas · D4 sherpa-onnx +
-> `AVSpeechSynthesizer` · D5 envelope v2 con secreto de recuperación.
-> D6/D7 se cierran al inicio de la Fase 0.
+> `AVSpeechSynthesizer` · D5 envelope v2 con secreto de recuperación ·
+> D6 iPhone-only en v1 · D7 4.0.0 unificada.
 > **ADRs relacionados:** ADR-060 (arquitectura KMP), ADR-061 (UI compartida),
-> ADR-062 (respaldo cifrado portable).
+> ADR-062 (respaldo cifrado portable), ADR-063 (alcance iPad y versionado).
+> **Fase 0:** informe en [`KMP_SPIKE_REPORT.md`](KMP_SPIKE_REPORT.md).
 > **Alcance:** llevar LinguaGo a Android e iOS sobre una base compartida y
 > dejar un flujo de trabajo que permita seguir añadiendo features a ambas
 > plataformas sin duplicar lógica, datos, diseño ni pruebas.
@@ -98,8 +99,8 @@ La migración se considera cerrada cuando:
 
 ### 2.3 No objetivos de la primera versión iOS
 
-- iPad con layout específico (se puede publicar iPhone-only y añadir iPad
-  después; decisión pendiente D6).
+- iPad con layout específico (decisión D6: iPhone-only en v1; el layout
+  adaptativo se añade después).
 - Reloj, widgets, Live Activities, CarPlay o extensiones.
 - OneDrive (ADR-015 sigue diferido).
 - Backend propio, cuentas propias, analítica de terceros o publicidad.
@@ -135,17 +136,17 @@ La migración se considera cerrada cuando:
 | **D3** | Distribución y tamaño | **Aprobado: beta universal; release con medidas** | **Beta: app universal** para validar paridad. **Release: decidir con medidas** entre (A) apps por idioma o (B) app única con Background Assets. **No usar On-Demand Resources**: están deprecados en iOS 27 | App universal de ~400 MB; apps por idioma de ~120–180 MB; app única con packs | Afecta I2, conversión de App Store, número de listados y esfuerzo de release |
 | **D4** | Audio iOS | **Aprobado: sherpa-onnx + AVSpeechSynthesizer** | **sherpa-onnx para TTS y STT** en iOS (SPM/xcframework) + `AVSpeechSynthesizer` como fallback; Android conserva sus motores actuales | Vosk iOS (soporte limitado, librería no empaquetada); Apple Speech (no garantiza offline ni modelos propios); WhisperKit (más peso) | Cambia tamaño, latencia, licencias y pipeline de modelos |
 | **D5** | Respaldo multiplataforma | **Aprobado: envelope v2** | **Envelope v2 con secreto de recuperación** (ADR-062) como prerrequisito de sync en iOS | Solo mismo dispositivo (rompe la promesa); nube sin cifrar (inaceptable); clave en Drive (riesgo) | Sin esto, el respaldo Android no se restaura en iOS ni tras reinstalar |
-| **D6** | iPad | **Pendiente (Fase 0)** | **iPhone-only en v1**; layout adaptativo después | Universal desde el inicio | Añade pruebas, capturas y diseño adaptativo; no bloquea Android |
-| **D7** | Versión de paridad | **Pendiente (Fase 0)** | **4.0.0** para el primer release dual; Android 3.x recibe mantenimiento mientras tanto | iOS 1.0.0 separado de Android 4.0.0 | Simplifica el discurso de producto y las etiquetas; requiere plan de migración de versión |
+| **D6** | iPad | **Aprobado: iPhone-only** | **iPhone-only en v1**; layout adaptativo después | Universal desde el inicio | Añade pruebas, capturas y diseño adaptativo; no bloquea Android |
+| **D7** | Versión de paridad | **Aprobado: 4.0.0 unificada** | **4.0.0** para el primer release dual; Android 3.x recibe mantenimiento mientras tanto | iOS 1.0.0 separado de Android 4.0.0 | Simplifica el discurso de producto y las etiquetas; requiere plan de migración de versión |
 
-Las decisiones D1–D5 se ratificaron el 2026-11-20 y se registran en los
-ADR-060/061/062. **Nota D2:** la cobertura ya no es el criterio principal.
-iOS 17 cubre iPhone XS/XR/SE 2.ª gen y posteriores, y las dependencias del
-proyecto (CMP 1.12.2, Room 2.8.5, Ktor 3.6.1, sherpa-onnx 2.0.x) lo soportan.
-A cambio, el shell puede usar `AVAudioApplication` y Observation, y la matriz
-de pruebas se reduce a iOS 17 + iOS actual. Si un dispositivo objetivo queda
-fuera, se revisa antes de la beta sin cambiar la arquitectura. D6 y D7 se
-cierran al inicio de la Fase 0 sin bloquear los spikes.
+Las decisiones D1–D7 quedaron cerradas el 2026-11-22: D1–D5 en
+ADR-060/061/062 y D6/D7 en ADR-063. **Nota D2:** la cobertura ya no es el
+criterio principal. iOS 17 cubre iPhone XS/XR/SE 2.ª gen y posteriores, y las
+dependencias del proyecto (CMP 1.12.2, Room 2.8.5, Ktor 3.6.1, sherpa-onnx
+2.0.x) lo soportan. A cambio, el shell puede usar `AVAudioApplication` y
+Observation, y la matriz de pruebas se reduce a iOS 17 + iOS actual. Si un
+dispositivo objetivo queda fuera, se revisa antes de la beta sin cambiar la
+arquitectura.
 
 ---
 
@@ -410,10 +411,14 @@ agrega y exporta; no contiene lógica de negocio.
 
 **Objetivo:** reducir la incertidumbre antes de tocar producción.
 
+**Estado 2026-11-22:** ejecutados en Windows los spikes 1 (KMP) y 2 (Room
+KMP). Los spikes 3–6 quedan bloqueados por falta de Mac, iPhone y Apple
+Developer Program. Informe: [`KMP_SPIKE_REPORT.md`](KMP_SPIKE_REPORT.md).
+
 **Tareas**
 
-- D1–D5 ya ratificadas (ADR-060/061/062 aceptados); cerrar D6/D7 al inicio
-  de la fase.
+- D1–D7 cerradas (ADR-060/061/062/063); ejecutar los spikes que no dependan
+  de hardware Apple.
 - Preparar Mac con Xcode 26.x, JDK 17, Android Studio + plugin KMP, iPhone
   real, Apple Developer Program y cliente OAuth iOS en Google Cloud.
 - Crear una rama de spikes desechable; no mergear código de producción.
@@ -439,11 +444,12 @@ actualizada, CI macOS verde, presupuesto de tamaño/latencia.
 **Criterios de aceptación**
 
 - [ ] Los spikes de audio y auth corren en iPhone real, no solo simulador.
-- [ ] Room KMP abre una base v5 y ejecuta una migración sin pérdida.
+- [x] Room KMP abre una base v5 y ejecuta una migración sin pérdida en JVM;
+  la validación en iOS sigue pendiente de macOS.
 - [ ] CMP renderiza una pantalla real con el tema y la tipografía.
 - [ ] El job macOS compila y ejecuta al menos un test de iOS.
-- [ ] No se modificó código de producción fuera de la rama de spikes.
-- [ ] D1–D5 ratificadas, D6/D7 cerradas y estimaciones revisadas.
+- [x] No se modificó código de producción fuera de la rama de spikes.
+- [x] D1–D7 cerradas; estimaciones sin cambios tras los spikes de Windows.
 
 **Riesgo de salida:** si el audio o el tamaño no cumplen, se replantea D3/D4
 antes de seguir; no se fuerza la arquitectura.
@@ -822,8 +828,7 @@ semanas del calendario, pero no del esfuerzo.
 
 **Hitos de decisión (go/no-go):**
 
-- **M0:** los spikes demuestran audio, Room, CMP y CI; D1–D5 ratificadas y
-  D6/D7 cerradas.
+- **M0:** los spikes demuestran audio, Room, CMP y CI; D1–D7 cerradas.
 - **M2:** restore Android↔iOS funciona; si no, no se avanza a UI.
 - **M4:** la lección completa funciona en iPhone; si no, se replantea el
   alcance de la beta.
@@ -921,11 +926,15 @@ instrumentado, `com.android.test`, firma y flavors.
    fallback.
 5. **D5:** envelope v2 con secreto de recuperación (ADR-062).
 
+**Resueltas el 2026-11-22:**
+
+6. **D6:** iPhone-only en v1; iPad se reevalúa después de la paridad.
+7. **D7:** versión 4.0.0 unificada para Android e iOS (ADR-063).
+
 **Abiertas:**
 
-6. ¿iPhone-only o iPad también en v1? (D6)
-7. ¿Versión 4.0.0 para el release dual o iOS 1.0.0 separado? (D7)
-8. ¿Mac/Xcode/iPhone/Apple Developer disponibles y cuándo?
+8. ¿Mac/Xcode/iPhone/Apple Developer disponibles y cuándo? Hoy no hay ninguno;
+   el trabajo iOS está bloqueado.
 9. ¿Se unifica Android STT en sherpa-onnx después de la paridad?
 10. ¿Nombre “LinguaGo” disponible en App Store? ¿Metadata en español o
     español + inglés?
