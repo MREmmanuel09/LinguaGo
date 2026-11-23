@@ -2640,9 +2640,10 @@ Multiplatform 1.12.2. Hilt, en cambio, es Android-only.
    con Android siempre publicable. No hay big-bang ni reescritura paralela.
    Las features nuevas durante la migración requieren justificación y se
    implementan KMP-first cuando sea posible.
-9. **iOS mínimo:** iOS 16.0 (D2 ratificada). Xcode 26.x. Se evaluó iOS 17:
-   no simplifica la implementación porque la UI es CMP y el shell es mínimo,
-   y reduce la cobertura de dispositivos.
+9. **iOS mínimo:** iOS 17.0 (D2 ratificada). Xcode 26.x. La cobertura deja de
+   ser el criterio: iOS 17 cubre iPhone XS/XR/SE 2.ª gen y posteriores y
+   permite usar `AVAudioApplication` y APIs de observación en el shell; CMP,
+   Room, Ktor y sherpa-onnx lo soportan.
 10. **Distribución:** Android conserva GitHub Releases; iOS usa TestFlight y
     App Store. La beta usa una app universal; en la Fase 5 se mide el IPA real
     y se decide entre apps por idioma o app única con Background Assets. No se

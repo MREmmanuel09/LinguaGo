@@ -1,7 +1,7 @@
 # Plan de migración a Kotlin Multiplatform (Android + iOS)
 
 > **Estado:** aprobado para ejecución (D1–D5) · **Fecha:** 2026-11-20
-> **Decisiones ratificadas:** D1 Compose Multiplatform · D2 iOS 16.0 ·
+> **Decisiones ratificadas:** D1 Compose Multiplatform · D2 iOS 17.0 ·
 > D3 beta universal y release decidido con medidas · D4 sherpa-onnx +
 > `AVSpeechSynthesizer` · D5 envelope v2 con secreto de recuperación.
 > D6/D7 se cierran al inicio de la Fase 0.
@@ -131,7 +131,7 @@ La migración se considera cerrada cuando:
 | ID | Decisión | Estado | Recomendación | Alternativas | Impacto si se cambia |
 |---|---|---|---|---|---|
 | **D1** | Estrategia de UI | **Aprobado** | **Compose Multiplatform** para todas las pantallas y el design system; SwiftUI solo como shell | KMP de lógica + SwiftUI nativo; UIKit | SwiftUI duplica ~15.500 líneas de UI y crea dos equipos de diseño para siempre |
-| **D2** | Versión mínima de iOS | **Aprobado: iOS 16.0** | **iOS 16.0**. Se evaluó iOS 17: no simplifica la implementación porque la UI es CMP y el shell es mínimo, y además reduce cobertura | iOS 15 (más cobertura, menos APIs modernas); iOS 17 (menos cobertura, sin simplificación material) | Cambia el mínimo de Xcode, Background Assets y la matriz de dispositivos |
+| **D2** | Versión mínima de iOS | **Aprobado: iOS 17.0** | **iOS 17.0**. La cobertura deja de ser el criterio: iOS 17 cubre iPhone XS/XR/SE 2.ª gen y posteriores. Simplifica el shell (`AVAudioApplication`, Observation) y reduce la matriz de pruebas; CMP, Room, Ktor y sherpa-onnx lo soportan | iOS 16 (más cobertura, APIs heredadas); iOS 15 (máxima cobertura, más trabajo de compatibilidad) | Reduce los dispositivos soportados; no afecta al código compartido ni a Android |
 | **D3** | Distribución y tamaño | **Aprobado: beta universal; release con medidas** | **Beta: app universal** para validar paridad. **Release: decidir con medidas** entre (A) apps por idioma o (B) app única con Background Assets. **No usar On-Demand Resources**: están deprecados en iOS 27 | App universal de ~400 MB; apps por idioma de ~120–180 MB; app única con packs | Afecta I2, conversión de App Store, número de listados y esfuerzo de release |
 | **D4** | Audio iOS | **Aprobado: sherpa-onnx + AVSpeechSynthesizer** | **sherpa-onnx para TTS y STT** en iOS (SPM/xcframework) + `AVSpeechSynthesizer` como fallback; Android conserva sus motores actuales | Vosk iOS (soporte limitado, librería no empaquetada); Apple Speech (no garantiza offline ni modelos propios); WhisperKit (más peso) | Cambia tamaño, latencia, licencias y pipeline de modelos |
 | **D5** | Respaldo multiplataforma | **Aprobado: envelope v2** | **Envelope v2 con secreto de recuperación** (ADR-062) como prerrequisito de sync en iOS | Solo mismo dispositivo (rompe la promesa); nube sin cifrar (inaceptable); clave en Drive (riesgo) | Sin esto, el respaldo Android no se restaura en iOS ni tras reinstalar |
@@ -139,11 +139,13 @@ La migración se considera cerrada cuando:
 | **D7** | Versión de paridad | **Pendiente (Fase 0)** | **4.0.0** para el primer release dual; Android 3.x recibe mantenimiento mientras tanto | iOS 1.0.0 separado de Android 4.0.0 | Simplifica el discurso de producto y las etiquetas; requiere plan de migración de versión |
 
 Las decisiones D1–D5 se ratificaron el 2026-11-20 y se registran en los
-ADR-060/061/062. **Nota D2:** las APIs que usa el proyecto (`AVAudioSession`,
-`AVAudioEngine`, `ASWebAuthenticationSession`, Keychain, Background Assets)
-tienen equivalente desde iOS 16; las novedades de iOS 17 no reducen el trabajo
-del shell, así que se prioriza la cobertura. D6 y D7 se cierran al inicio de
-la Fase 0 sin bloquear los spikes.
+ADR-060/061/062. **Nota D2:** la cobertura ya no es el criterio principal.
+iOS 17 cubre iPhone XS/XR/SE 2.ª gen y posteriores, y las dependencias del
+proyecto (CMP 1.12.2, Room 2.8.5, Ktor 3.6.1, sherpa-onnx 2.0.x) lo soportan.
+A cambio, el shell puede usar `AVAudioApplication` y Observation, y la matriz
+de pruebas se reduce a iOS 17 + iOS actual. Si un dispositivo objetivo queda
+fuera, se revisa antes de la beta sin cambiar la arquitectura. D6 y D7 se
+cierran al inicio de la Fase 0 sin bloquear los spikes.
 
 ---
 
@@ -912,8 +914,8 @@ instrumentado, `com.android.test`, firma y flavors.
 **Resueltas el 2026-11-20:**
 
 1. **D1:** Compose Multiplatform para toda la UI; SwiftUI solo como shell.
-2. **D2:** iOS 16.0; iOS 17 no simplifica la implementación y reduce
-   cobertura.
+2. **D2:** iOS 17.0; la cobertura no es el criterio, se priorizan APIs
+   modernas y una matriz de pruebas más corta.
 3. **D3:** beta universal; el release se decide en Fase 5 con el IPA medido.
 4. **D4:** sherpa-onnx para TTS/STT en iOS + `AVSpeechSynthesizer` de
    fallback.
