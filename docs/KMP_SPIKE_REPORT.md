@@ -167,7 +167,9 @@ mismo `identityHash` (`d16b9060767a33ed8bd29d13d071c091`) que el de
 | `:core-spike:compileCommonMainKotlinMetadata` | ~7 s |
 
 Son medidas de un proyecto mínimo en Windows; no extrapolan al build de 23
-módulos. Sirven para confirmar que el ciclo de iteración es corto.
+módulos. Sirven para confirmar que el ciclo de iteración es corto. La
+estimación global del plan (26–37 semanas) no cambia con estos spikes: el
+camino crítico sigue siendo iOS.
 
 ---
 
@@ -179,7 +181,6 @@ módulos. Sirven para confirmar que el ciclo de iteración es corto.
 | Sin iPhone/Apple Developer | Sin TestFlight, audio real ni IPA | Programa de desarrollador |
 | AVD local sin hipervisor | Room Android y UI instrumentada sin ejecutar | Emulador con aceleración o dispositivo |
 | Cliente OAuth iOS no configurado | Login/Drive en iOS sin validar | Alta en Google Cloud |
-| D6/D7 sin decidir | Afecta shell iPad y estrategia de versiones | Decisión de producto |
 
 Riesgo principal sin cambios: el camino crítico sigue siendo iOS. El trabajo
 compartido puede avanzar en Windows/CI Linux, pero la paridad no se puede
@@ -187,19 +188,23 @@ cerrar sin hardware Apple.
 
 ---
 
-## 7. Decisiones pendientes
+## 7. Decisiones cerradas
 
-- **D6:** ¿iPad iPhone-only o universal? Recomendación del plan: iPhone-only
-  en la beta y decidir iPad después de medir el shell y el tamaño.
-- **D7:** ¿LinguaGo 4.0.0 Android+iOS en paralelo o iOS 1.0.0 separado?
-  Recomendación: etiqueta y versión de producto únicas (4.0.0), con
-  `versionCode` Android y `CFBundleVersion` iOS derivados del mismo commit.
+- **D6:** iPad queda fuera de la v1; la app se publica iPhone-only (iOS 17+)
+  y corre en modo compatibilidad en iPad. Se reevalúa tras la paridad.
+- **D7:** versión **4.0.0 unificada** para Android e iOS, con build numbers
+  independientes y la misma etiqueta. Ambas decisiones se registran en
+  ADR-063.
+- **Hardware Apple:** hoy no hay Mac, iPhone, Apple Developer Program ni
+  cliente OAuth iOS. Todo el trabajo iOS sigue bloqueado hasta disponer de
+  ellos.
 
 ---
 
 ## 8. Próximos pasos (Fase 1)
 
-1. Cerrar D6/D7 y confirmar Mac, iPhone, Apple Developer y OAuth iOS.
+1. Confirmar cuándo estarán disponibles Mac + Xcode, iPhone, Apple Developer
+   y el cliente OAuth iOS; sin ellos no se puede abrir la Fase 5.
 2. Sustituir el convention plugin JVM-only por uno KMP; migrar
    `core-common` y `core-domain` con la suite de tests actual como red.
 3. Cambiar `java.time` por `kotlin.time`/`kotlinx-datetime` en dominio y FSRS.
