@@ -1,16 +1,18 @@
 plugins {
-    id("linguago.kotlin.library")
+    id("linguago.kmp.library")
     alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
-    explicitApi()
-}
-
-dependencies {
-    api(project(":core:core-common"))
-    implementation(libs.kotlinx.serialization.json)
-
-    testImplementation(libs.junit4)
-    testImplementation(libs.kotlinx.coroutines.test)
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:core-common"))
+            api(libs.kotlinx.datetime)
+            implementation(libs.kotlinx.serialization.json)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
+    }
 }

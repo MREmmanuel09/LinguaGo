@@ -18,10 +18,12 @@ import dev.linguago.core.domain.repository.ReviewRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * Repositorio del repaso espaciado (ADR-016): Room para el estado FSRS y el
@@ -129,7 +131,7 @@ public class ReviewRepositoryImpl
                     // Actividad diaria local (ADR-050): un fallo de esta
                     // escritura no debe revertir el repaso ya guardado.
                     progressRepository.recordDailyActivity(
-                        today = LocalDate.now(),
+                        today = Clock.System.todayIn(TimeZone.currentSystemDefault()),
                         reviewsCompleted = 1,
                     )
                     Result.success(updated)
@@ -146,8 +148,8 @@ public class ReviewRepositoryImpl
                 translation = translation,
                 courseId = courseId,
                 reviewCount = reviewCount,
-                lastReview = Instant.ofEpochMilli(lastReviewEpochMillis),
-                nextReview = Instant.ofEpochMilli(nextReviewEpochMillis),
+                lastReview = Instant.fromEpochMilliseconds(lastReviewEpochMillis),
+                nextReview = Instant.fromEpochMilliseconds(nextReviewEpochMillis),
                 stability = stability,
                 difficulty = difficulty,
                 culturalNote = culturalNote,
@@ -159,8 +161,8 @@ public class ReviewRepositoryImpl
                 courseId = courseId,
                 translation = translation,
                 reviewCount = reviewCount,
-                lastReviewEpochMillis = lastReview.toEpochMilli(),
-                nextReviewEpochMillis = nextReview.toEpochMilli(),
+                lastReviewEpochMillis = lastReview.toEpochMilliseconds(),
+                nextReviewEpochMillis = nextReview.toEpochMilliseconds(),
                 stability = stability,
                 difficulty = difficulty,
                 culturalNote = culturalNote,

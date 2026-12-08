@@ -1,14 +1,15 @@
 plugins {
-    id("linguago.kotlin.library")
+    id("linguago.kmp.library")
 }
 
 kotlin {
-    explicitApi()
-}
-
-dependencies {
-    api(libs.kotlinx.coroutines.core)
-
-    testImplementation(libs.junit4)
-    testImplementation(libs.kotlinx.coroutines.test)
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.kotlinx.coroutines.core)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
+    }
 }

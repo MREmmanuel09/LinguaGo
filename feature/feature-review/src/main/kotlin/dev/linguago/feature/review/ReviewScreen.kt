@@ -47,7 +47,7 @@ import dev.linguago.core.ui.feedback.LocalInteractionFeedback
 import dev.linguago.core.ui.theme.LinguaTheme
 import dev.linguago.core.ui.theme.LinguaTokens
 import dev.linguago.core.ui.theme.linguaExtendedColors
-import java.time.Instant
+import kotlin.time.Instant
 
 /**
  * Repaso espaciado (ADR-016, ADR-034) con el prototipo «Warm Cream & Teal»
@@ -383,8 +383,8 @@ private fun ReviewScreenPreview() {
                             translation = "brother",
                             courseId = "es-en",
                             reviewCount = 0,
-                            lastReview = Instant.EPOCH,
-                            nextReview = Instant.EPOCH,
+                            lastReview = Instant.fromEpochMilliseconds(0),
+                            nextReview = Instant.fromEpochMilliseconds(0),
                             stability = 3.7f,
                             difficulty = 5.2f,
                         ),

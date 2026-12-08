@@ -27,9 +27,14 @@ import dev.linguago.core.domain.sync.mergedWith
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.todayIn
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Clock
 
 /**
  * Progreso persistido en Room (ADR-005, I4). El único modelo de estado es
@@ -55,7 +60,12 @@ public class ProgressRepositoryImpl
 
         override fun observeDailyActivity(days: Int): Flow<List<DailyActivity>> {
             val window = days.coerceAtLeast(1).toLong()
-            val since = LocalDate.now().minusDays(window - 1).toEpochDay()
+            val since =
+                Clock.System
+                    .todayIn(TimeZone.currentSystemDefault())
+                    .minus(window - 1, DateTimeUnit.DAY)
+                    .toEpochDays()
+                    .toLong()
             return database
                 .dailyActivityDao()
                 .observeSince(since)
@@ -157,7 +167,7 @@ public class ProgressRepositoryImpl
             withContext(dispatchers.io) {
                 try {
                     val dao = database.dailyActivityDao()
-                    val epochDay = today.toEpochDay()
+                    val epochDay = today.toEpochDays().toLong()
                     val previous = dao.load(epochDay)
                     dao.upsert(
                         DailyActivityEntity(
@@ -260,7 +270,7 @@ public class ProgressRepositoryImpl
                         StreakState(
                             current = merged.streakCurrent,
                             longest = merged.streakLongest,
-                            lastDate = LocalDate.ofEpochDay(merged.streakLastDateEpochDay),
+                            lastDate = LocalDate.fromEpochDays(merged.streakLastDateEpochDay.toInt()),
                             totalXp = merged.totalXp,
                         ),
                     )
@@ -278,7 +288,7 @@ public class ProgressRepositoryImpl
                 exportedAtMillis = exportedAtMillis,
                 streakCurrent = streak.current,
                 streakLongest = streak.longest,
-                streakLastDateEpochDay = streak.lastDate.toEpochDay(),
+                streakLastDateEpochDay = streak.lastDate.toEpochDays().toLong(),
                 totalXp = streak.totalXp,
                 lessons = lessons.map { entity -> entity.toSnapshotEntry() },
                 heartsCurrent = hearts.hearts,
@@ -301,7 +311,7 @@ private fun StreakProgressEntity.toDomain(): StreakState =
     StreakState(
         current = current,
         longest = longest,
-        lastDate = LocalDate.ofEpochDay(lastDateEpochDay),
+        lastDate = LocalDate.fromEpochDays(lastDateEpochDay.toInt()),
         totalXp = totalXp,
     )
 
@@ -310,7 +320,7 @@ private fun StreakState.toEntity(): StreakProgressEntity =
         id = STREAK_SINGLETON_ID,
         current = current,
         longest = longest,
-        lastDateEpochDay = lastDate.toEpochDay(),
+        lastDateEpochDay = lastDate.toEpochDays().toLong(),
         totalXp = totalXp,
     )
 

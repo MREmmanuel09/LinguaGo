@@ -35,7 +35,10 @@ public class OAuthCallbackActivity : ComponentActivity() {
         resolveRedirect(intent)
     }
 
-    /** Valida el scheme y entrega el code (o el error) a la sesión. */
+    /**
+     * Valida el scheme y entrega el code (o el error) junto al `state` a la
+     * sesión, que verifica que el redirect pertenezca al flujo en curso.
+     */
     private fun resolveRedirect(intent: Intent?) {
         val data: Uri? = intent?.data
         if (data == null || data.scheme != config.redirectScheme) {
@@ -46,6 +49,7 @@ public class OAuthCallbackActivity : ComponentActivity() {
             AuthRedirect(
                 code = data.getQueryParameter("code"),
                 error = data.getQueryParameter("error"),
+                state = data.getQueryParameter("state"),
             ),
         )
     }

@@ -50,6 +50,10 @@ gradlePlugin {
             id = "linguago.kotlin.library"
             implementationClass = "dev.linguago.buildlogic.KotlinLibraryConventionPlugin"
         }
+        register("linguago-kmp-library") {
+            id = "linguago.kmp.library"
+            implementationClass = "dev.linguago.buildlogic.KmpLibraryConventionPlugin"
+        }
         register("linguago-hilt") {
             id = "linguago.hilt"
             implementationClass = "dev.linguago.buildlogic.HiltConventionPlugin"

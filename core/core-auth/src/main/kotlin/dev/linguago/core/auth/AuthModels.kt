@@ -25,6 +25,8 @@ private const val EXPIRATION_MARGIN_MILLIS: Long = 60_000L
 public data class AuthRedirect(
     public val code: String? = null,
     public val error: String? = null,
+    /** Eco del `state` enviado en la petición (RFC 6749 §10.12). */
+    public val state: String? = null,
 )
 
 /** Datos para abrir el navegador con el flujo interactivo. */
@@ -33,6 +35,8 @@ public data class OAuthLaunch(
     public val url: String,
     /** Verificador PKCE que se consume con el `code` del redirect. */
     public val codeVerifier: String,
+    /** Valor `state` esperado en el redirect (anti-CSRF). */
+    public val state: String,
 )
 
 /** Estado de vinculación por proveedor, observado por la UI (I3). */

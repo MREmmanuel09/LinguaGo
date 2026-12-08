@@ -16,16 +16,28 @@ public class OAuthSession
     constructor() {
         private var deferred: CompletableDeferred<AuthRedirect> = CompletableDeferred()
         private var verifier: String? = null
+        private var expectedState: String? = null
 
-        /** Inicia una sesión nueva: guarda el verificador y el wait pendiente. */
+        /** Inicia una sesión nueva: guarda el verificador, el state y el wait pendiente. */
         public fun start(launch: OAuthLaunch) {
             verifier = launch.codeVerifier
+            expectedState = launch.state
             deferred = CompletableDeferred()
         }
 
-        /** Llamado desde OAuthCallbackActivity. Ignora redirects de sesiones viejas. */
+        /**
+         * Llamado desde OAuthCallbackActivity. Descarta redirects cuyo `state`
+         * no coincide con la sesión en curso (callbacks viejos o inyectados por
+         * otra app): el callback es exported y cualquiera puede invocarlo.
+         */
         public fun resolve(redirect: AuthRedirect?) {
-            deferred.complete(redirect ?: AuthRedirect(error = "sin_redirect"))
+            if (redirect == null) {
+                deferred.complete(AuthRedirect(error = "sin_redirect"))
+                return
+            }
+            val expected = expectedState
+            if (expected != null && redirect.state != expected) return
+            deferred.complete(redirect)
         }
 
         /**

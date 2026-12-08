@@ -28,12 +28,18 @@ public class SyncEngine
         private val crypto: CryptoService,
         private val cloudProvider: CloudProvider,
     ) {
-        /** Construye el snapshot del progreso local, lo cifra y lo sube. */
-        public suspend fun backup(): Result<Unit> =
-            when (val encoded = exportSnapshot()) {
+        /**
+         * Construye el snapshot del progreso local, lo cifra y lo sube.
+         * Sin cifrado real (fallback NoOp) se rechaza el respaldo en la nube:
+         * nunca se sube progreso en claro (ADR-014).
+         */
+        public suspend fun backup(): Result<Unit> {
+            if (!crypto.isSecure) return Result.error(LinguaError.NotConfigured)
+            return when (val encoded = exportSnapshot()) {
                 is Result.Error -> encoded
                 is Result.Success -> cloudProvider.pushSnapshot(crypto.encrypt(encoded.value))
             }
+        }
 
         /** Baja el snapshot remoto, lo descifra y lo restaura (merge monótono, I4). */
         public suspend fun restore(): Result<StreakState> =

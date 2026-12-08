@@ -12,10 +12,11 @@ import dev.linguago.core.domain.repository.ProgressRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 
 /** Orquestación SyncEngine (ADR-013) con repositorio y nube falsos. */
 public class SyncEngineTest {
@@ -53,7 +54,7 @@ public class SyncEngineTest {
         override fun observeDailyActivity(days: Int): Flow<List<DailyActivity>> = MutableStateFlow(emptyList())
 
         override suspend fun recordDailyActivity(
-            today: java.time.LocalDate,
+            today: LocalDate,
             xpEarned: Int,
             lessonsCompleted: Int,
             reviewsCompleted: Int,
@@ -75,7 +76,7 @@ public class SyncEngineTest {
                 StreakState(
                     current = snapshot.streakCurrent,
                     longest = snapshot.streakLongest,
-                    lastDate = LocalDate.ofEpochDay(snapshot.streakLastDateEpochDay),
+                    lastDate = LocalDate.fromEpochDays(snapshot.streakLastDateEpochDay.toInt()),
                     totalXp = snapshot.totalXp,
                 ),
             )
@@ -99,6 +100,15 @@ public class SyncEngineTest {
         }
     }
 
+    /** Cifrado identidad marcado como seguro (el Keystore no existe en JVM). */
+    private class FakeSecureCrypto : dev.linguago.core.common.CryptoService {
+        override val isSecure: Boolean get() = true
+
+        override fun encrypt(plaintext: ByteArray): ByteArray = plaintext.copyOf()
+
+        override fun decrypt(ciphertext: ByteArray): ByteArray? = ciphertext.copyOf()
+    }
+
     @Test
     public fun `backup construye snapshot del repo y lo sube`() =
         runTest {
@@ -113,7 +123,7 @@ public class SyncEngineTest {
                     totalXp = 60,
                     lessons = listOf(SyncSnapshot.LessonEntry("l1", completed = true, xp = 60, attempts = 1)),
                 )
-            val engine = SyncEngine(repo, SnapshotCodec(), NoOpCryptoService(), cloud)
+            val engine = SyncEngine(repo, SnapshotCodec(), FakeSecureCrypto(), cloud)
 
             val result = engine.backup()
 
@@ -121,6 +131,18 @@ public class SyncEngineTest {
             val payload = String(cloud.stored!!, Charsets.UTF_8)
             assertTrue(payload.contains("\"totalXp\":60"))
             assertTrue(payload.contains("\"lessonId\":\"l1\""))
+        }
+
+    @Test
+    public fun `backup sin cifrado real falla con NotConfigured y no sube nada`() =
+        runTest {
+            val cloud = FakeCloudProvider()
+            val engine = SyncEngine(FakeProgressRepository(), SnapshotCodec(), NoOpCryptoService(), cloud)
+
+            val result = engine.backup()
+
+            assertEquals(LinguaError.NotConfigured, (result as Result.Error).error)
+            assertNull(cloud.stored)
         }
 
     @Test
@@ -243,7 +265,7 @@ public class SyncEngineTest {
     @Test
     public fun `sin nube vinculada backup falla con NotLinked`() =
         runTest {
-            val engine = SyncEngine(FakeProgressRepository(), SnapshotCodec(), NoOpCryptoService(), NoopCloudProvider())
+            val engine = SyncEngine(FakeProgressRepository(), SnapshotCodec(), FakeSecureCrypto(), NoopCloudProvider())
 
             val result = engine.backup()
 

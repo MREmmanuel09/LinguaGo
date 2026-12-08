@@ -45,6 +45,8 @@ public class OAuthEngineTest {
             assertTrue(launch.url.contains("response_type=code"))
             assertTrue(launch.url.contains("drive.appdata"))
             assertTrue(launch.codeVerifier.length >= 64)
+            assertTrue(launch.state.isNotBlank())
+            assertTrue(launch.url.contains("state=${launch.state}"))
         }
 
     @Test

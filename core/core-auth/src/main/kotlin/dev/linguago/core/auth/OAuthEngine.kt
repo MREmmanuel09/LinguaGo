@@ -58,18 +58,19 @@ public class OAuthEngine
             val clientId = config.clientId
             if (clientId.isNullOrBlank()) return Result.error(LinguaError.NotConfigured)
             val (verifier, codeChallenge) = pkce.generate()
+            val state = stateFor(verifier)
             val url =
                 config.authorizeUrl
                     .plus("?response_type=code")
                     .plus("&client_id=${encode(clientId)}")
                     .plus("&redirect_uri=${encode(redirectUri())}")
                     .plus("&scope=${encode(config.scope)}")
-                    .plus("&state=${encode(stateFor(verifier))}")
+                    .plus("&state=${encode(state)}")
                     .plus("&code_challenge=$codeChallenge")
                     .plus("&code_challenge_method=S256")
                     .plus("&access_type=offline")
                     .plus("&prompt=consent")
-            return Result.success(OAuthLaunch(url = url, codeVerifier = verifier))
+            return Result.success(OAuthLaunch(url = url, codeVerifier = verifier, state = state))
         }
 
         /** Canjea el código del redirect por una sesión nueva. */

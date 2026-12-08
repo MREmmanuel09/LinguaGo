@@ -14,9 +14,11 @@ import dev.linguago.core.domain.usecase.CompleteLessonUseCase
 import dev.linguago.core.domain.usecase.ExerciseAnswer
 import dev.linguago.core.domain.usecase.SubmitAnswerUseCase
 import dev.linguago.core.domain.usecase.UpdateStreakUseCase
-import java.time.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Clock
 
 /**
  * Casos de uso de progreso concretados (RFC §3.2, Fase 1, ADR-025): cada
@@ -53,7 +55,7 @@ public class CompleteLessonUseCaseImpl
             xp: Int,
             scorePercent: Int,
         ): Result<Unit> {
-            val today = LocalDate.now()
+            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
             return progressRepository
                 .markLessonCompleted(lessonId, xp, scorePercent)
                 .flatMap { progressRepository.addXp(xp) }
@@ -75,5 +77,6 @@ public class UpdateStreakUseCaseImpl
     constructor(
         private val progressRepository: ProgressRepository,
     ) : UpdateStreakUseCase {
-        override suspend operator fun invoke(): Result<StreakState> = progressRepository.applyDailyActivity(LocalDate.now())
+        override suspend operator fun invoke(): Result<StreakState> =
+            progressRepository.applyDailyActivity(Clock.System.todayIn(TimeZone.currentSystemDefault()))
     }

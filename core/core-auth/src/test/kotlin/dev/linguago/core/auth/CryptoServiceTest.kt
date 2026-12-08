@@ -58,6 +58,8 @@ public class CryptoServiceTest {
 
 /** AES-GCM-256 con clave en memoria (solo para tests unitarios). */
 internal class SoftwareCryptoService : dev.linguago.core.common.CryptoService {
+    override val isSecure: Boolean get() = true
+
     private val key =
         KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 

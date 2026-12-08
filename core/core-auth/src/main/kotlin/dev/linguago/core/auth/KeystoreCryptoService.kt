@@ -20,7 +20,6 @@ import javax.inject.Singleton
 public class KeystoreCryptoService
     @Inject
     constructor() : CryptoService {
-        private val cipher: Cipher = Cipher.getInstance(TRANSFORMATION)
         private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
         init {
@@ -29,20 +28,28 @@ public class KeystoreCryptoService
             }
         }
 
+        override val isSecure: Boolean get() = true
+
+        // Cipher no es thread-safe y este servicio es un singleton compartido
+        // por TokenStore y SyncEngine: se crea una instancia por operación.
         override fun encrypt(plaintext: ByteArray): ByteArray {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
             val iv = cipher.iv
             val ciphertext = cipher.doFinal(plaintext)
             return iv + ciphertext
         }
 
-        override fun decrypt(payload: ByteArray): ByteArray? =
-            runCatching {
-                val iv = payload.copyOfRange(0, IV_BYTES)
-                val body = payload.copyOfRange(IV_BYTES, payload.size)
+        override fun decrypt(ciphertext: ByteArray): ByteArray? {
+            if (ciphertext.size <= IV_BYTES) return null
+            return runCatching {
+                val iv = ciphertext.copyOfRange(0, IV_BYTES)
+                val body = ciphertext.copyOfRange(IV_BYTES, ciphertext.size)
+                val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, iv))
                 cipher.doFinal(body)
             }.getOrNull()
+        }
 
         private fun getOrCreateKey(): java.security.Key =
             (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
