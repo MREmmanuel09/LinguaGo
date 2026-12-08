@@ -21,7 +21,7 @@ Breve descripción del cambio y su motivación.
 
 ## Checklist
 
-- [ ] `./gradlew ktlintCheck detekt validateContent test` pasa local
+- [ ] `./gradlew ktlintCheck detekt validateContent test allTests` pasa local
 - [ ] `./gradlew assembleRelease` compila (cuando el cambio toca código de la app)
 - [ ] `./gradlew :core:core-ui:connectedDebugAndroidTest` pasa (cuando toca UI/design system)
 - [ ] Tests unitarios agregados/actualizados si toca lógica

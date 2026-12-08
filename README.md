@@ -220,7 +220,7 @@ El CI valida `assembleFullRelease` + `assembleEnRelease` (R8/shrink) en cada pus
 ## Calidad y CI
 
 ```bash
-./gradlew ktlintCheck detekt validateContent test   # gate completo
+./gradlew ktlintCheck detekt validateContent test allTests   # gate completo
 ./gradlew ktlintFormat                              # autofix de estilo
 ```
 

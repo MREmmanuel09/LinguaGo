@@ -22,6 +22,10 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   convierten a KMP (`commonMain`/`commonTest`) y `java.time` se sustituye por
   `kotlinx-datetime`/`kotlin.time`. Nuevo convention plugin
   `linguago.kmp.library` con targets iOS solo en hosts macOS.
+- **Capa de datos KMP (Fase 2, paso 1):** `core-data` pasa a módulo KMP de AGP
+  con Room multiplataforma; entidades, DAOs, base de datos y migraciones v1→v5
+  en `commonMain`. El gate del CI suma `allTests` para no saltarse los tests
+  de los módulos KMP.
 
 ## [3.5.4] - 2026-11-18
 

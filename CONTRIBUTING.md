@@ -37,7 +37,7 @@ issue sin abrir un pull request.
    - `fix: corrige merge de racha en sync`
    - `content: amplía lecciones de «La familia»`
 3. **Antes de abrir el PR, asegúrate:**
-   - `./gradlew ktlintCheck detekt validateContent test` pasa local
+   - `./gradlew ktlintCheck detekt validateContent test allTests` pasa local
    - `./gradlew :core:core-ui:connectedDebugAndroidTest` pasa si tocas UI
    - Agrega o actualiza tests si tocas lógica
    - Si la decisión es arquitectónica, añade un ADR a

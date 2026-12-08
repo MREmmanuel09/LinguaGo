@@ -22,7 +22,7 @@ Estructura rápida: `app/` (composition root) · `baselineprofile/` (macrobenchm
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"   # JBR de Android Studio
 
-./gradlew ktlintCheck detekt validateContent test   # gate completo (= CI job 1)
+./gradlew ktlintCheck detekt validateContent test allTests   # gate completo (= CI job 1)
 ./gradlew ktlintFormat                              # autofix de estilo (llamada separada)
 ./gradlew :app:assembleFullDebug                    # APK debug con los 4 idiomas (pesado)
 ./gradlew :app:assembleEnDebug                      # APK de un idioma (flavors en/pt/fr/ja + full)
@@ -92,7 +92,7 @@ en un emulador **API 34**.
 1. Lee `ARCHITECTURE.md` y el ADR relacionado; si la decisión es nueva,
    escribe el ADR antes del código.
 2. Cambio mínimo y enfocado; tests unitarios para lógica nueva.
-3. Gate local: `ktlintFormat` → `ktlintCheck detekt validateContent test`;
+3. Gate local: `ktlintFormat` → `ktlintCheck detekt validateContent test allTests`;
    `assembleFullDebug`/`assemble<Flavor>Release` si toca app;
    `connectedDebugAndroidTest` si toca UI.
 4. Commit Conventional (en español) y PR usando la plantilla.

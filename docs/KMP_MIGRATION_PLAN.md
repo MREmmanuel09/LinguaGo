@@ -501,6 +501,13 @@ convenciones KMP en `AGENTS.md` (pendiente de commit al final de la fase).
 **Objetivo:** que la persistencia y el respaldo sean idénticos en ambas
 plataformas, incluido el progreso existente.
 
+**Estado 2026-12-08 (paso 1 en curso, ADR-064):** `core-data` convertido a
+módulo KMP de AGP (`com.android.kotlin.multiplatform.library`); entidades,
+DAOs, `LinguagoDatabase` y las migraciones v1→v5 viven en `commonMain`.
+Repositorios y DataStore siguen en `androidMain`; los módulos Hilt se movieron
+al composition root (`app`) porque el plugin de Hilt no puede aplicarse a un
+módulo KMP. Gate Android con `allTests` en verde.
+
 **Tareas**
 
 - Convertir `core-data` a KMP:
