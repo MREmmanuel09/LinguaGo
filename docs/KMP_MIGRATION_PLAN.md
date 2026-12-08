@@ -462,9 +462,10 @@ antes de seguir; no se fuerza la arquitectura.
 
 **Estado 2026-12-08:** `core-common` y `core-domain` convertidos a KMP
 (`commonMain`/`commonTest`, targets JVM + Apple en hosts macOS) con
-`kotlinx-datetime` en lugar de `java.time`; gate Android
-(`ktlintCheck detekt validateContent test`) en verde. Pendientes: Koin/
-`sharedModule` y la verificación en simulador iOS (requiere macOS).
+`kotlinx-datetime` en lugar de `java.time`; Koin 4.2.2 arranca junto a Hilt con
+`sharedModule` vacío en la app; gate Android
+(`ktlintCheck detekt validateContent test`) en verde. Pendiente: la
+verificación en simulador iOS (requiere macOS).
 
 **Tareas**
 

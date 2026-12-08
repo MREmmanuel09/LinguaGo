@@ -208,6 +208,8 @@ dependencies {
     implementation(project(":content:content-es-ja"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.koin.core)
+    implementation(libs.koin.android)
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
