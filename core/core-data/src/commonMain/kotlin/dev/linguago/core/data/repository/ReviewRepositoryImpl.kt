@@ -1,8 +1,10 @@
 package dev.linguago.core.data.repository
 
 import dev.linguago.core.common.DispatcherProvider
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.data.database.LinguagoDatabase
 import dev.linguago.core.data.database.WordProgressDao
 import dev.linguago.core.data.database.WordProgressEntity
@@ -20,8 +22,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -86,7 +86,7 @@ public class ReviewRepositoryImpl
             database
                 .wordProgressDao()
                 .observeAll(courseId.value)
-                .map { entities -> entities.count { it.isDueAt(System.currentTimeMillis()) } }
+                .map { entities -> entities.count { it.isDueAt(Clock.System.now().toEpochMilliseconds()) } }
 
         override fun observeTotalCount(courseId: CourseId): Flow<Int> =
             database
@@ -100,7 +100,7 @@ public class ReviewRepositoryImpl
         ): Result<List<WordProgress>> =
             withContext(dispatchers.io) {
                 try {
-                    val nowMillis = System.currentTimeMillis()
+                    val nowMillis = Clock.System.now().toEpochMilliseconds()
                     val dueCards =
                         database
                             .wordProgressDao()

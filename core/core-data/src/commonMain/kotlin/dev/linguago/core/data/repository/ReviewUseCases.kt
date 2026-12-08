@@ -1,14 +1,14 @@
 package dev.linguago.core.data.repository
 
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.Result
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.domain.logic.ReviewRating
 import dev.linguago.core.domain.model.CourseId
 import dev.linguago.core.domain.model.WordProgress
 import dev.linguago.core.domain.repository.ReviewRepository
 import dev.linguago.core.domain.usecase.GetNextReviewUseCase
 import dev.linguago.core.domain.usecase.GradeReviewUseCase
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Casos de uso del repaso espaciado (ADR-016, Fase 5). */
 @Singleton

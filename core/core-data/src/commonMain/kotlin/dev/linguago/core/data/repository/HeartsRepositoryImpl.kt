@@ -1,8 +1,10 @@
 package dev.linguago.core.data.repository
 
 import dev.linguago.core.common.DispatcherProvider
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.data.database.HeartsProgressEntity
 import dev.linguago.core.data.database.LinguagoDatabase
 import dev.linguago.core.domain.hearts.HEARTS_MAX
@@ -12,8 +14,7 @@ import dev.linguago.core.domain.repository.HeartsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
-import javax.inject.Singleton
+import kotlin.time.Clock
 
 /**
  * Vidas persistidas en Room (ADR-025). La regeneración se calcula por epoch en
@@ -108,6 +109,6 @@ private fun HeartsState.toEntity(): HeartsProgressEntity =
         lastRegenEpochSecond = lastRegenEpochSecond,
     )
 
-private fun nowEpochSecond(): Long = System.currentTimeMillis() / 1000L
+private fun nowEpochSecond(): Long = Clock.System.now().toEpochMilliseconds() / 1000L
 
 private const val HEARTS_SINGLETON_ID = 1L

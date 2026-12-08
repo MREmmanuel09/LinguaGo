@@ -1,6 +1,8 @@
 package dev.linguago.core.data.repository
 
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.Result
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.common.flatMap
 import dev.linguago.core.common.map
 import dev.linguago.core.domain.logic.ExerciseGrader
@@ -16,8 +18,6 @@ import dev.linguago.core.domain.usecase.SubmitAnswerUseCase
 import dev.linguago.core.domain.usecase.UpdateStreakUseCase
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.time.Clock
 
 /**

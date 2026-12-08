@@ -20,6 +20,7 @@ sqlite = "2.7.1"
 serializationJson = "1.11.0"
 okhttp = "4.12.0"
 junit = "4.13.2"
+javaxInject = "1"
 androidxTestCore = "1.7.0"
 androidxTestExtJunit = "1.2.1"
 androidxTestRunner = "1.6.2"
@@ -83,6 +84,7 @@ vosk-android = { module = "com.alphacephei:vosk-android", version = "0.3.47" }
 
 # Tests
 junit4 = { module = "junit:junit", version.ref = "junit" }
+javax-inject = { module = "javax.inject:javax.inject", version.ref = "javaxInject" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }

@@ -1,6 +1,8 @@
 package dev.linguago.core.data.repository
 
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.Result
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.common.getOrNull
 import dev.linguago.core.domain.hearts.HeartsState
 import dev.linguago.core.domain.model.Exercise
@@ -14,8 +16,6 @@ import dev.linguago.core.domain.usecase.RecoverHeartUseCase
 import dev.linguago.core.domain.usecase.RegisterAnswerUseCase
 import dev.linguago.core.domain.usecase.SubmitAnswerUseCase
 import kotlinx.coroutines.flow.Flow
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Implementación del HUD de vidas (ADR-025). */
 @Singleton
