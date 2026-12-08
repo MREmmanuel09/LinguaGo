@@ -1,7 +1,8 @@
 package dev.linguago.core.data.database
 
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 /**
  * Migraciones explícitas de `linguago.db` (ADR-005/ADR-016/ADR-021/ADR-050). Se
@@ -12,7 +13,7 @@ public object DatabaseMigrations {
     /** v1→v2 (ADR-016): crea la tabla FSRS `word_progress` sin perder nada. */
     public val MIGRATION_1_2: Migration =
         object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `word_progress` (" +
                         "`word` TEXT NOT NULL, " +
@@ -36,7 +37,7 @@ public object DatabaseMigrations {
      */
     public val MIGRATION_2_3: Migration =
         object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL(
                     "ALTER TABLE `lesson_progress` ADD COLUMN `speakingAttempts` INTEGER NOT NULL DEFAULT 0",
                 )
@@ -62,7 +63,7 @@ public object DatabaseMigrations {
      */
     public val MIGRATION_3_4: Migration =
         object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `hearts_progress` (" +
                         "`id` INTEGER NOT NULL, " +
@@ -81,7 +82,7 @@ public object DatabaseMigrations {
      */
     public val MIGRATION_4_5: Migration =
         object : Migration(4, 5) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL(
                     "ALTER TABLE `lesson_progress` ADD COLUMN `speakingPassedAttempts` INTEGER NOT NULL DEFAULT 0",
                 )

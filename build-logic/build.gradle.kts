@@ -54,6 +54,10 @@ gradlePlugin {
             id = "linguago.kmp.library"
             implementationClass = "dev.linguago.buildlogic.KmpLibraryConventionPlugin"
         }
+        register("linguago-kmp-android-library") {
+            id = "linguago.kmp.android.library"
+            implementationClass = "dev.linguago.buildlogic.KmpAndroidLibraryConventionPlugin"
+        }
         register("linguago-hilt") {
             id = "linguago.hilt"
             implementationClass = "dev.linguago.buildlogic.HiltConventionPlugin"

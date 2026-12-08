@@ -1,4 +1,4 @@
-package dev.linguago.core.data.di
+package dev.linguago.app.di
 
 import android.content.Context
 import androidx.room.Room

@@ -13,13 +13,15 @@ import dev.linguago.core.domain.model.LessonId
 import dev.linguago.core.domain.model.SyncSnapshot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.LocalDate
+import kotlin.time.Clock
 
 /**
  * Persistencia v5 (ADR-050): métricas de voz/precisión, actividad diaria y
@@ -69,13 +71,13 @@ public class ProgressRepositoryV5Test {
     @Test
     public fun actividad_diaria_suma_lecciones_repasos_y_xp_del_mismo_dia() =
         runBlocking {
-            val today = LocalDate.now()
+            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
             repository.recordDailyActivity(today, xpEarned = 40, lessonsCompleted = 1)
             repository.recordDailyActivity(today, reviewsCompleted = 3)
 
             val activity = repository.observeDailyActivity().first().single()
 
-            assertEquals(today.toEpochDay(), activity.epochDay)
+            assertEquals(today.toEpochDays().toLong(), activity.epochDay)
             assertEquals(40, activity.xpEarned)
             assertEquals(1, activity.lessonsCompleted)
             assertEquals(3, activity.reviewsCompleted)

@@ -43,7 +43,7 @@ jobs:
           cache-read-only: false
 
       - name: ktlint + detekt + validateContent + validateVoiceLicenses + tests
-        run: ./gradlew ktlintCheck detekt validateContent validateVoiceLicenses test
+        run: ./gradlew ktlintCheck detekt validateContent validateVoiceLicenses test allTests
 
       - name: assembleDebug (full, todos los idiomas)
         run: ./gradlew assembleFullDebug

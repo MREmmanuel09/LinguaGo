@@ -1,40 +1,64 @@
 plugins {
-    id("linguago.android.library")
-    id("linguago.hilt")
+    id("linguago.kmp.android.library")
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
-android {
-    namespace = "dev.linguago.core.data"
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles()
+kotlin {
+    android {
+        namespace = "dev.linguago.core.data"
+        compileSdk = 37
+        minSdk = 26
+        withHostTest {}
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
+
     sourceSets {
-        getByName("androidTest") {
-            // Schemas exportados para MigrationTestHelper (ADR-021).
-            assets.srcDir("$projectDir/schemas")
+        commonMain.dependencies {
+            implementation(project(":core:core-domain"))
+            implementation(project(":core:core-common"))
+            implementation(libs.androidx.room.runtime)
+            implementation(libs.kotlinx.coroutines.core)
+        }
+        androidMain.dependencies {
+            api(libs.androidx.datastore.preferences)
+            implementation(libs.hilt.android)
+            implementation(libs.androidx.room.ktx)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        val androidHostTest by getting {
+            dependencies {
+                implementation(libs.junit4)
+                implementation(libs.kotlinx.coroutines.test)
+            }
+        }
+        val androidDeviceTest by getting {
+            // Schemas exportados para MigrationTestHelper (ADR-021): el plugin
+            // KMP empaqueta los resources del source set como assets Android.
+            resources.srcDir("$projectDir/schemas")
+            dependencies {
+                implementation(libs.junit4)
+                implementation(libs.androidx.test.ext.junit)
+                implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.room.testing)
+            }
         }
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
-    implementation(project(":core:core-domain"))
-    implementation(project(":core:core-common"))
-
-    api(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
-
-    testImplementation(libs.junit4)
-    testImplementation(libs.kotlinx.coroutines.test)
-
-    androidTestImplementation(libs.junit4)
-    androidTestImplementation(libs.androidx.test.ext.junit)
-    androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.androidx.room.testing)
+    add("kspAndroidMain", libs.androidx.room.compiler)
+    if (System.getProperty("os.name").startsWith("Mac")) {
+        add("kspIosX64Main", libs.androidx.room.compiler)
+        add("kspIosArm64Main", libs.androidx.room.compiler)
+        add("kspIosSimulatorArm64Main", libs.androidx.room.compiler)
+    }
 }
