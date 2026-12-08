@@ -73,6 +73,7 @@
 | 061 | UI compartida con Compose Multiplatform y shell SwiftUI | Aprobado |
 | 062 | Respaldo cifrado portable entre plataformas | Aprobado |
 | 063 | Alcance iPad y versionado de la release KMP | Aprobado |
+| 064 | Orden de ejecución de la Fase 2 KMP (datos, contenido, sync, auth) | Aprobado |
 
 ---
 ## ADR-000: Convención del registro de decisiones
@@ -2872,3 +2873,52 @@ prioriza cerrar la paridad con un alcance acotado.
   iPad, se revisa este ADR.
 - Los pipelines deben publicar la misma etiqueta y versión de producto en
   ambas tiendas, con build numbers independientes.
+
+---
+
+## ADR-064: Orden de ejecución de la Fase 2 KMP (datos, contenido, sync, auth)
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada
+- **Se aplica en:** `core-data`, `core-content`, `core-sync`, `core-auth`, `app`.
+- **Relacionado con:** ADR-005, ADR-013, ADR-014, ADR-050, ADR-060, ADR-062.
+
+### Contexto
+
+La Fase 1 quedó cerrada (`core-common` y `core-domain` en KMP, Koin arrancando
+junto a Hilt). La Fase 2 del `KMP_MIGRATION_PLAN` convierte la persistencia y el
+respaldo sin perder el progreso existente (I4). Hace falta un orden explícito
+para que cada paso deje Android compilando y testeable, y para no mezclar la
+migración de datos con la de UI.
+
+### Decisión
+
+Se ejecuta en este orden, un paso por PR/commit y con el gate Android
+(`ktlintCheck detekt validateContent test`) verde antes de cada merge:
+
+1. **`core-data`** - entidades, DAOs, base de datos y las 4 migraciones
+   (`SupportSQLiteDatabase` → `SQLiteConnection`) en `commonMain`, con
+   `BundledSQLiteDriver` y builder `expect/actual`. Tests de migración v1→v5.
+2. **DataStore KMP** - ajustes, gemas y tokens, conservando en Android la ruta
+   y el nombre de archivo actuales para no perder datos al actualizar.
+3. **`core-content`** - parser y validador comunes; `AssetReader`
+   `expect/actual` (`AssetManager` / `NSBundle`) y una sola copia del JSON.
+4. **`core-sync`** - codec y merge en común, Ktor Client y proveedores local /
+   Google Drive.
+5. **ADR-062 (envelope v2)** - cifrado común con secreto de recuperación,
+   migración de respaldos v1, vectores de test y restore cruzado Android↔iOS.
+6. **`core-auth`** - OAuth/PKCE común, Ktor, `TokenStore` común con Keystore
+   (Android) y Keychain (iOS), y `OAuthBrowser` `expect/actual`.
+7. **Koin en data/content/sync/auth** y retirada de Hilt de esos módulos.
+
+Reglas: nunca `fallbackToDestructiveMigration`; los modelos de voz y secretos
+no cambian de sitio; los tests instrumentados de Android siguen siendo el gate
+de la migración de Room.
+
+### Consecuencias
+
+- Cada paso es reversible y Android sigue publicando durante la Fase 2.
+- La paridad de respaldo (restore Android↔iOS) se valida recién en el paso 5;
+  hasta entonces no se promete sync multiplataforma.
+- La verificación en simulador iOS de cada paso depende de un host macOS o
+  del job macOS de CI (hoy no disponible en desarrollo local).
