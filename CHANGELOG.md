@@ -6,6 +6,23 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [Unreleased]
+
+### Seguridad
+
+- **Cifrado OAuth y respaldo:** `KeystoreCryptoService` usa un `Cipher` por
+  operación (thread-safe) y el respaldo a la nube se rechaza cuando el cifrado
+  real no está disponible (`isSecure`), en vez de subir el progreso en claro.
+- **Callback OAuth:** se valida el `state` del redirect y se descartan
+  callbacks de otra sesión (la actividad de retorno es `exported`).
+
+### Cambiado
+
+- **Núcleo Kotlin Multiplatform (Fase 1):** `core-common` y `core-domain` se
+  convierten a KMP (`commonMain`/`commonTest`) y `java.time` se sustituye por
+  `kotlinx-datetime`/`kotlin.time`. Nuevo convention plugin
+  `linguago.kmp.library` con targets iOS solo en hosts macOS.
+
 ## [3.5.4] - 2026-11-18
 
 Mejora de legibilidad y corrección del contraste en modo oscuro.
