@@ -1,8 +1,8 @@
 package dev.linguago.core.sync
 
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.Result
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.linguago.core.common.Singleton
 
 /**
  * Selector de proveedor (ADR-011): toma el primer proveedor real con sesión

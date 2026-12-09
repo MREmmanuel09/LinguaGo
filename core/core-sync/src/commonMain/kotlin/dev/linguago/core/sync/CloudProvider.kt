@@ -7,16 +7,16 @@ import dev.linguago.core.common.Result
  * OneDrive (`appfolder`) son implementaciones intercambiables vía Strategy.
  * La app funciona 100% offline incluso si ninguno está conectado (I1, I2).
  */
-interface CloudProvider {
+public interface CloudProvider {
     /** Identificador humano del proveedor (`google_drive`, `onedrive`). */
-    val id: String
+    public val id: String
 
     /** Indica si existe una sesión vinculada con este proveedor. */
-    fun isLinked(): Boolean
+    public fun isLinked(): Boolean
 
     /** Descarga el snapshot cifrado remoto si existe. */
-    suspend fun fetchSnapshot(): Result<ByteArray>
+    public suspend fun fetchSnapshot(): Result<ByteArray>
 
     /** Sube el snapshot cifrado local. */
-    suspend fun pushSnapshot(payload: ByteArray): Result<Unit>
+    public suspend fun pushSnapshot(payload: ByteArray): Result<Unit>
 }

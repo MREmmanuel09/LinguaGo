@@ -4,9 +4,9 @@ import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
 import dev.linguago.core.domain.hearts.HEARTS_MAX
 import dev.linguago.core.domain.model.SyncSnapshot
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Codec del snapshot v3 (ADR-013/ADR-025/ADR-050): ida y vuelta y compatibilidad v1/v2. */
 public class SnapshotCodecTest {

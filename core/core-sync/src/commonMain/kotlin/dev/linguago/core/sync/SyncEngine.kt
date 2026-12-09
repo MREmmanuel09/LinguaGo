@@ -1,13 +1,13 @@
 package dev.linguago.core.sync
 
 import dev.linguago.core.common.CryptoService
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.common.flatMap
 import dev.linguago.core.domain.model.StreakState
 import dev.linguago.core.domain.repository.ProgressRepository
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Motor de sync (ADR-013/ADR-050): respaldo = snapshot local → cifrado → nube;

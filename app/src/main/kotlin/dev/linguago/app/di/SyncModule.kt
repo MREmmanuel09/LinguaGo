@@ -1,4 +1,4 @@
-package dev.linguago.core.sync.di
+package dev.linguago.app.di
 
 import dagger.Binds
 import dagger.Module

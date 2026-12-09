@@ -1,12 +1,12 @@
 package dev.linguago.core.sync
 
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.domain.model.SyncSnapshot
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Codec JSON del snapshot (ADR-013/ADR-050): parseo estricto (sin claves

@@ -1,24 +1,46 @@
 plugins {
-    id("linguago.android.library")
-    id("linguago.hilt")
+    id("linguago.kmp.android.library")
 }
 
-android {
-    namespace = "dev.linguago.core.sync"
-    defaultConfig {
-        consumerProguardFiles()
+kotlin {
+    android {
+        namespace = "dev.linguago.core.sync"
+        compileSdk = 37
+        minSdk = 26
+        withHostTest {}
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
-}
 
-dependencies {
-    // El API de core-sync expone tipos de dominio (Result<StreakState> del
-    // SyncEngine): api para visibilidad en features.
-    api(project(":core:core-domain"))
-    implementation(project(":core:core-common"))
-    implementation(libs.androidx.work.runtime.ktx)
-    // Codec del snapshot v1 (ADR-013); misma lib que el contenido (ADR-009).
-    implementation(libs.kotlinx.serialization.json)
-
-    testImplementation(libs.junit4)
-    testImplementation(libs.kotlinx.coroutines.test)
+    sourceSets {
+        commonMain.dependencies {
+            // El API de core-sync expone tipos de dominio (Result<StreakState>
+            // del SyncEngine): api para visibilidad en features.
+            api(project(":core:core-domain"))
+            implementation(project(":core:core-common"))
+            implementation(libs.kotlinx.coroutines.core)
+            // Codec del snapshot v1 (ADR-013); misma lib que el contenido (ADR-009).
+            api(libs.kotlinx.serialization.json)
+        }
+        androidMain.dependencies {
+            // El shim DI de core-common es un typealias de javax.inject en JVM:
+            // el target Android necesita la anotación en su classpath.
+            implementation(libs.javax.inject)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        val androidHostTest by getting {
+            dependencies {
+                implementation(libs.junit4)
+            }
+        }
+        val androidDeviceTest by getting {
+            dependencies {
+                implementation(libs.junit4)
+            }
+        }
+    }
 }

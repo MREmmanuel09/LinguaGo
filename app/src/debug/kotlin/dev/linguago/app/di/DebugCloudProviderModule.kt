@@ -7,7 +7,6 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dev.linguago.core.auth.DevCloudProvider
 import dev.linguago.core.sync.CloudProvider
-import dev.linguago.core.sync.CloudProviderKey
 import javax.inject.Singleton
 
 /**

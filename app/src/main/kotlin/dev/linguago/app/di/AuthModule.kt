@@ -109,7 +109,7 @@ public object AuthModule {
     @Provides
     @IntoMap
     @Singleton
-    @dev.linguago.core.sync.CloudProviderKey("google_drive")
+    @CloudProviderKey("google_drive")
     public fun googleDriveProvider(provider: dev.linguago.core.auth.GoogleDriveCloudProvider): dev.linguago.core.sync.CloudProvider =
         provider
 

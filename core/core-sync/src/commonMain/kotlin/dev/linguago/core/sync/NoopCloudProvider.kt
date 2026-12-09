@@ -1,9 +1,9 @@
 package dev.linguago.core.sync
 
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.linguago.core.common.Singleton
 
 /**
  * Proveedor cloud placeholder (Fase 3): ninguna cuenta vinculada todavía.
