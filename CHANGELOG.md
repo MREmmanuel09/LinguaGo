@@ -6,7 +6,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
-## [Unreleased]
+## [3.6.0] - 2026-12-09
 
 ### Seguridad
 
@@ -64,6 +64,11 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   `meet`/`met`) y avisa «Casi lo tienes» cuando el fallo es por poco. En
   Android, Vosk recibe la frase objetivo como gramática para reducir
   sustituciones del reconocedor.
+- **Identidad visual editorial (ADR-066):** los titulares pasan a Fraunces
+  (serif variable, OFL) y Nunito se queda en la UI, con tracking óptico por
+  rol y una escala de espaciado de 4/8/12/16/24/32/48 dp (`LinguaSpacing`).
+  La dirección «Editorial cálida» extiende la identidad Warm Cream & Teal
+  sin cambiar la paleta.
 
 ### Corregido
 
