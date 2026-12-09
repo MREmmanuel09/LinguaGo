@@ -7,6 +7,14 @@ import kotlin.test.assertTrue
 /** Tolerancia del STT en respuestas habladas (casi nativo no es exacto). */
 public class SpokenTextMatchTest {
     @Test
+    public fun nearMissFlagsAlmostCorrectRepeats() {
+        assertTrue(SpokenTextMatch.isNearMiss("nice meeting you", "Nice to meet you"))
+        assertFalse(SpokenTextMatch.isNearMiss("completely different phrase", "Good evening"))
+        // Lo que ya aprueba no es un "casi".
+        assertFalse(SpokenTextMatch.isNearMiss("good evenin", "Good evening"))
+    }
+
+    @Test
     public fun exactPhraseMatches() {
         assertTrue(SpokenTextMatch.isCloseEnough("Good evening", "Good evening"))
     }
@@ -28,6 +36,19 @@ public class SpokenTextMatchTest {
     @Test
     public fun toleratesWordJoining() {
         assertTrue(SpokenTextMatch.isCloseEnough("iam hungry", "I am hungry"))
+    }
+
+    @Test
+    public fun acceptsHomophonesWithTheSameSound() {
+        assertTrue(SpokenTextMatch.isCloseEnough("their", "there"))
+        assertTrue(SpokenTextMatch.isCloseEnough("met", "meet"))
+        assertTrue(SpokenTextMatch.isCloseEnough("too", "to"))
+    }
+
+    @Test
+    public fun shortParticlesStillRequireTheSameSound() {
+        assertFalse(SpokenTextMatch.isCloseEnough("わ", "は"))
+        assertFalse(SpokenTextMatch.isCloseEnough("e", "a"))
     }
 
     @Test

@@ -196,6 +196,22 @@ public class ExerciseGraderFeedbackTest {
     }
 
     @Test
+    public fun grade_spoken_text_marca_casi_cuando_esta_cerca() {
+        val exercise =
+            Exercise.SpeakRepeat(
+                id = ejercicioId("sr-near"),
+                targetPhrase = "Nice to meet you",
+            )
+        val near = ExerciseGrader.grade(exercise, ExerciseAnswer.SpokenText("nice meeting you"))
+        assertFalse(near.isCorrect)
+        assertTrue(near.nearMiss)
+
+        val far = ExerciseGrader.grade(exercise, ExerciseAnswer.SpokenText("good morning"))
+        assertFalse(far.isCorrect)
+        assertFalse(far.nearMiss)
+    }
+
+    @Test
     public fun cloze_correcto_con_todos_los_huecos() {
         assertTrue(
             ExerciseGrader.isCorrect(

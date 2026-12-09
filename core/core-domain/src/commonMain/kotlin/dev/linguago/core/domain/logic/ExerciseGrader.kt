@@ -21,6 +21,11 @@ public data class GradingResult(
     public val successExplanation: String? = null,
     /** `ruleRef` del feedback de acierto (regla gramatical) cuando existe. */
     public val matchedSuccessRuleId: GrammarPointId? = null,
+    /**
+     * `true` si la respuesta falló por poco (p. ej. una repetición hablada
+     * muy cercana): la UI puede animar a reintentar con más contexto.
+     */
+    public val nearMiss: Boolean = false,
 )
 
 /**
@@ -54,8 +59,21 @@ public object ExerciseGrader {
             isCorrect = false,
             matchedErrorRuleId = feedback?.ruleRef,
             diagnosticFeedback = feedback?.explanation,
+            nearMiss = isNearMiss(exercise, answer),
         )
     }
+
+    /** Fallo "casi": hoy solo aplica a repeticiones habladas. */
+    private fun isNearMiss(
+        exercise: Exercise,
+        answer: ExerciseAnswer,
+    ): Boolean =
+        when (exercise) {
+            is Exercise.SpeakRepeat ->
+                answer is ExerciseAnswer.SpokenText &&
+                    SpokenTextMatch.isNearMiss(answer.transcript, exercise.targetPhrase)
+            else -> false
+        }
 
     public fun isCorrect(
         exercise: Exercise,
