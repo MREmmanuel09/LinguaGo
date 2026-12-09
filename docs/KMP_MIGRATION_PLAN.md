@@ -512,6 +512,15 @@ binding Hilt vive en el DataModule de la app y el bridge Koin en
 `SharedModule`. Gate Android en verde con `ktlintCheck detekt validateContent
 test allTests` y APK de instrumentados `:core:core-data:assembleAndroidDeviceTest`.
 
+**Estado 2026-12-08 (paso 3 completado, ADR-064):** `core-content` se convirtió
+a módulo KMP de AGP. El parser/validador (`CourseJson`, `CourseValidator`) y los
+repositorios/use cases viven en `commonMain`; la única frontera Android se
+abstrajo en `AssetReader` (`expect/actual`, Android sobre `AssetManager`).
+`CourseLoader` consume la interfaz común y el binding Hilt se movió al
+composition root de la app. Los tests de JSON/validador corren como
+`commonTest` (`kotlin.test`); los de contenido empaquetado corren en
+`androidHostTest`. Gate Android en verde.
+
 **Tareas**
 
 - Convertir `core-data` a KMP:

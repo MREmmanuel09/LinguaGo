@@ -32,6 +32,11 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   histórica (`filesDir/datastore/<name>.preferences_pb`); ajustes, gemas y
   progreso en `commonMain` sobre esa interfaz, con shim DI y reloj KMP. Binding
   Hilt en el DataModule de la app y bridge Koin en `SharedModule`.
+- **Capa de contenido KMP (Fase 2, paso 3):** `core-content` pasa a módulo KMP
+  de AGP con el parser/validador en `commonMain` y la frontera de assets en
+  `AssetReader` (`expect/actual`, Android sobre `AssetManager`). El binding
+  Hilt se mueve al composition root de la app y los tests de JSON/validador a
+  `commonTest`.
 
 ## [3.5.4] - 2026-11-18
 
