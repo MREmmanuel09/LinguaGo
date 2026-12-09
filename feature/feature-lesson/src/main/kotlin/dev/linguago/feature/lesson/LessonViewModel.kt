@@ -18,6 +18,7 @@ import dev.linguago.core.domain.logic.LessonGlossary
 import dev.linguago.core.domain.logic.RetryPolicy
 import dev.linguago.core.domain.logic.SpokenFreeResponse
 import dev.linguago.core.domain.logic.answerKey
+import dev.linguago.core.domain.logic.withShuffledOptions
 import dev.linguago.core.domain.model.CourseId
 import dev.linguago.core.domain.model.Exercise
 import dev.linguago.core.domain.model.GrammarPoint
@@ -736,7 +737,11 @@ class LessonViewModel
             val language = session.course.toLanguage
             targetLanguage = language
             val brief = LessonBriefBuilder.build(session.lesson)
-            val allExercises = session.lesson.exercises
+            // Opciones en orden aleatorio en cada intento: el contenido trae
+            // casi siempre la correcta primero (MultipleChoice 100%) y así se
+            // aprende la respuesta, no la posición. El correctIndex se remapea
+            // en el dominio para no tocar grader ni UI.
+            val allExercises = session.lesson.exercises.map { exercise -> exercise.withShuffledOptions() }
             val restoredMistakeIds = savedStateHandle.get<ArrayList<String>>(LESSON_MISTAKES_KEY).orEmpty()
             val restoredMistakes =
                 restoredMistakeIds.mapNotNull { id ->
