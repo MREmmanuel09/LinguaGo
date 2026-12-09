@@ -57,7 +57,7 @@ public fun LicensesSheet(
                     text =
                         "Componentes de terceros: sherpa-onnx 2.0.0, Vosk/Kaldi, AndroidX, " +
                             "Jetpack Compose, Kotlin, kotlinx, OkHttp/Okio, Dagger Hilt (Apache-2.0), " +
-                            "JNA (LGPL-2.1 o Apache-2.0), tipografía Nunito si aplica (SIL OFL 1.1). " +
+                            "JNA (LGPL-2.1 o Apache-2.0), tipografías Nunito y Fraunces (SIL OFL 1.1). " +
                             "Textos completos en assets/licenses/ y en THIRD_PARTY_NOTICES.md del repositorio.",
                     style = MaterialTheme.typography.bodySmall,
                 )

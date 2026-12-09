@@ -60,6 +60,7 @@ Textos de licencia incluidos en `app/src/main/assets/licenses/`: `PUBLIC-DOMAIN.
 | Recurso | Uso | Licencia |
 |---|---|---|
 | Tipografía **Nunito** (si se incluye en la app) | interfaz | SIL Open Font License 1.1 |
+| Tipografía **Fraunces** (si se incluye en la app) | titulares editoriales | SIL Open Font License 1.1 |
 
 ## Obligaciones para la distribución comercial
 

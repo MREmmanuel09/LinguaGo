@@ -2978,3 +2978,61 @@ wrapper en el shell.
   el envelope; la validación real en iOS depende de host macOS o CI.
 - El wiring del secreto en la UI de sync y el restore cruzado quedan como
   continuación del paso 5 de ADR-064.
+
+---
+
+## ADR-066: refinamiento visual «Editorial cálida» sobre ADR-055
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada
+- **Se aplica en:** `core-ui` (tokens, tipografía, componentes) y pantallas de
+  `feature-*`.
+- **Relacionado con:** ADR-031 (física flat-3D), ADR-037 (contraste AA),
+  ADR-044 (tipografía), ADR-055 (identidad Warm Cream & Teal), ADR-060.
+
+### Contexto
+
+ADR-055 ya sustituyó el Material por defecto por la identidad «Warm Cream &
+Teal» (crema, teal, terracota, Nunito, botones 3D). Aun así, la app puede
+leerse como una app de idiomas gamificada genérica: una sola tipografía
+redondeada en todos los roles y sin tracking, un único lenguaje de forma
+(todo píldora/redondeado), una profundidad 3D repetida en todos los botones y
+una escala de espaciado inexistente (dp sueltos de 2 a 24). El molde de
+producto (racha, corazones, gemas, camino) no se cambia; lo que se cambia es
+la voz visual para que se lea como producto editorial cuidado y no como clon.
+
+### Decisión
+
+1. **Tipografía dual con contraste de voz.** Fraunces (serif variable, SIL
+   OFL) en `display*`, `headline*` y `titleLarge`; Nunito se mantiene en
+   cuerpo, etiquetas y títulos de componente. Tracking negativo en titulares
+   grandes y positivo en `label*`.
+2. **Escala de espaciado como token.** `LinguaSpacing` (4/8/12/16/24/32/48 dp,
+   múltiplos de 4) sustituye los dp sueltos de forma incremental, al tocar
+   cada componente. No se re-migran pantallas enteras en un solo PR.
+3. **Profundidad contenida.** El efecto 3D se reserva a la acción primaria de
+   cada pantalla; las superficies secundarias usan borde/regla fina y sombra
+   cálida de uno o dos niveles.
+4. **Detalles editoriales.** Reglas finas, numeración de lección, chips con
+   micro-label en mayúsculas y comillas tipográficas se aplican cuando se
+   toque el componente.
+5. **La identidad de color no cambia:** sigue vigente la paleta canónica de
+   ADR-055. Este ADR solo añade tipografía, ritmo y contención de profundidad.
+
+### Alternativas consideradas
+
+- **Premium minimal** (pesos finos, superficies neutras): sobria pero fría
+  para el tono cálido del producto.
+- **Neobrutalista suave** (bordes gruesos, sombras duras): memorable pero
+  arriesgada para el uso diario y para mantener AA.
+- **Mantener una sola tipografía redondeada:** es exactamente lo que hace
+  que la app se sienta genérica; descartada.
+
+### Consecuencias
+
+- Se empaqueta un segundo binario de fuente (Fraunces variable, OFL 1.1,
+  ~360 KB) y se actualizan la hoja de licencias y `THIRD_PARTY_NOTICES.md`.
+- `LinguaTypographyTest` fija el reparto tipográfico: Fraunces en titulares,
+  Nunito en UI.
+- El cambio es incremental y reversible por componente; la validación
+  visual final se hace en dispositivo (el entorno de CI solo compila y testea).
