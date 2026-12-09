@@ -192,6 +192,7 @@ dependencies {
     implementation(project(":core:core-audio"))
     implementation(project(":core:core-sync"))
     implementation(project(":core:core-auth"))
+    implementation(libs.okhttp)
 
     implementation(project(":feature:feature-onboarding"))
     implementation(project(":feature:feature-home"))
