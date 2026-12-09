@@ -17,12 +17,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,12 +33,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -1234,6 +1233,60 @@ private fun semanticRegisterLabel(register: Exercise.SemanticRegister): String =
         Exercise.SemanticRegister.COLLOQUIAL -> "Coloquial"
     }
 
+/** Altura mínima del área de respuesta: dos filas de fichas + separación. */
+private val AnswerAreaMinHeight = 112.dp
+
+/**
+ * Área de respuesta del constructor de oraciones: las fichas elegidas se
+ * pintan en `FlowRow` para que envuelvan en varias líneas completas (nunca se
+ * recortan horizontalmente), dentro de una guía con borde sutil y altura
+ * mínima estable para que el tablero no salte al colocar la primera palabra.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChosenTokensArea(
+    tokens: List<IndexedToken>,
+    hint: String,
+    answerLocked: Boolean,
+    gradedStatus: OptionStatus,
+    onToggleToken: (Int) -> Unit,
+    translationsFor: (String) -> List<String>?,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    FlowRow(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = AnswerAreaMinHeight)
+                .clip(shape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (tokens.isEmpty()) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(8.dp),
+            )
+        } else {
+            tokens.forEach { token ->
+                TokenChip(
+                    token = token.text,
+                    selected = true,
+                    enabled = !answerLocked,
+                    onToggle = { onToggleToken(token.id) },
+                    translations = translationsFor(token.text),
+                    status = gradedStatus,
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TokenBoard(
@@ -1250,12 +1303,6 @@ private fun TokenBoard(
             false -> OptionStatus.INCORRECT
             null -> OptionStatus.NEUTRAL
         }
-    val listState = rememberLazyListState()
-    LaunchedEffect(uiState.chosenTokens.size) {
-        if (uiState.chosenTokens.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.chosenTokens.lastIndex)
-        }
-    }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WordGlossaryText(
@@ -1264,48 +1311,14 @@ private fun TokenBoard(
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (uiState.chosenTokens.isEmpty()) {
-                Text(
-                    text = "Toca las palabras para construir la frase",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp),
-                )
-            } else {
-                LazyRow(
-                    state = listState,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(
-                        items = uiState.chosenTokens,
-                        key = { _, token -> "chosen-${token.id}" },
-                    ) { _, token ->
-                        TokenChip(
-                            token = token.text,
-                            selected = true,
-                            enabled = !answerLocked,
-                            onToggle = { onToggleToken(token.id) },
-                            modifier = Modifier.animateItem(),
-                            translations = uiState.translationsFor(token.text),
-                            status = gradedStatus,
-                        )
-                    }
-                }
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.5.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-            )
-        }
+        ChosenTokensArea(
+            tokens = uiState.chosenTokens,
+            hint = "Toca las palabras para construir la frase",
+            answerLocked = answerLocked,
+            gradedStatus = gradedStatus,
+            onToggleToken = onToggleToken,
+            translationsFor = { token -> uiState.translationsFor(token) },
+        )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1347,13 +1360,6 @@ private fun OrderWordsBoard(
             false -> OptionStatus.INCORRECT
             null -> OptionStatus.NEUTRAL
         }
-    val listState = rememberLazyListState()
-    LaunchedEffect(uiState.chosenTokens.size) {
-        if (uiState.chosenTokens.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.chosenTokens.lastIndex)
-        }
-    }
-
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         sourcePhrase?.let { guide ->
             WordGlossaryText(
@@ -1372,48 +1378,14 @@ private fun OrderWordsBoard(
                 speaking = speaking,
             )
         }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (uiState.chosenTokens.isEmpty()) {
-                Text(
-                    text = "Toca las palabras de abajo para ordenar la frase",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp),
-                )
-            } else {
-                LazyRow(
-                    state = listState,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(
-                        items = uiState.chosenTokens,
-                        key = { _, token -> "chosen-${token.id}" },
-                    ) { _, token ->
-                        TokenChip(
-                            token = token.text,
-                            selected = true,
-                            enabled = !answerLocked,
-                            onToggle = { onToggleToken(token.id) },
-                            modifier = Modifier.animateItem(),
-                            translations = uiState.translationsFor(token.text),
-                            status = gradedStatus,
-                        )
-                    }
-                }
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.5.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-            )
-        }
+        ChosenTokensArea(
+            tokens = uiState.chosenTokens,
+            hint = "Toca las palabras de abajo para ordenar la frase",
+            answerLocked = answerLocked,
+            gradedStatus = gradedStatus,
+            onToggleToken = onToggleToken,
+            translationsFor = { token -> uiState.translationsFor(token) },
+        )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

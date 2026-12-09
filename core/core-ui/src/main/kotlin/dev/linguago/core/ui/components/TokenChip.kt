@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -128,7 +130,14 @@ public fun TokenChip(
         )
         Text(
             text = token,
-            style = MaterialTheme.typography.bodyMedium,
+            // Sin maxLines ni elipsis: en pantallas estrechas la ficha crece en
+            // alto y, si una sola palabra no cabe, se parte con guion en vez de
+            // recortarse (el FlowRow del tablero ya limita el ancho por fila).
+            style =
+                MaterialTheme.typography.bodyMedium.copy(
+                    lineBreak = LineBreak.Paragraph,
+                    hyphens = Hyphens.Auto,
+                ),
             color = contentColor,
             textDecoration = if (status == OptionStatus.INCORRECT) TextDecoration.LineThrough else null,
             modifier =
