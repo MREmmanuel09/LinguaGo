@@ -521,6 +521,15 @@ composition root de la app. Los tests de JSON/validador corren como
 `commonTest` (`kotlin.test`); los de contenido empaquetado corren en
 `androidHostTest`. Gate Android en verde.
 
+**Estado 2026-12-08 (paso 6 completado, ADR-064):** `core-auth` se convirtió a
+módulo KMP de AGP. Modelos, contratos (`TokenReader`, `OAuthConfigSource`) y el
+flujo OAuth/PKCE quedan en source sets KMP; Keystore, DataStore de tokens,
+OkHttp y Hilt viven en `androidMain`. Los módulos Hilt de auth
+(`AuthModule`, `AuthBindsModule`) se movieron al composition root de la app y
+los tests pasaron a `androidHostTest`. La app añade `okhttp` directo porque ya
+no llega como `api` del módulo. Gate Android en verde
+(`ktlintCheck detekt validateContent test allTests :app:assembleEnDebug`).
+
 **Tareas**
 
 - Convertir `core-data` a KMP:

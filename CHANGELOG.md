@@ -37,6 +37,10 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   `AssetReader` (`expect/actual`, Android sobre `AssetManager`). El binding
   Hilt se mueve al composition root de la app y los tests de JSON/validador a
   `commonTest`.
+- **Capa de auth KMP (Fase 2, paso 6):** `core-auth` pasa a módulo KMP de AGP
+  (OAuth/PKCE, modelos y contratos portables; Keystore, DataStore y OkHttp en
+  `androidMain`). Los módulos Hilt de auth se mueven al composition root de la
+  app y los tests a `androidHostTest`.
 
 ## [3.5.4] - 2026-11-18
 
