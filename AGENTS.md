@@ -86,6 +86,12 @@ en un emulador **API 34**.
    positivo del codepage: verifica **códigos** antes de "reparar" texto.
 10. Los tests instrumentados necesitan dispositivo/emulador; no los corras en
     el job de calidad (ya están en el job "Instrumented" con API 34).
+11. **KSP + AGP KMP (`com.android.kotlin.multiplatform.library`)**: AGP 9.4
+    registra el procesador en `ksp<SourceSet>` (p. ej. `kspAndroidMain`), pero
+    KSP 2.3.12 resuelve la compilación `main` del target Android por el nombre
+    del target (`kspAndroid`). Si Room no genera `LinguagoDatabase_Impl` y la
+    app crashea con `ClassNotFoundException`, declara el procesador en **ambas**
+    configuraciones (`kspAndroid` y `kspAndroidMain`).
 
 ## Flujo de trabajo recomendado
 

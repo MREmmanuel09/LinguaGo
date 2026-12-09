@@ -55,6 +55,11 @@ room {
 }
 
 dependencies {
+    // AGP 9.4.1 (plugin KMP) registra el procesador en `kspAndroidMain`, pero
+    // KSP 2.3.12 resuelve la compilación `main` del target Android por el
+    // nombre del target (`kspAndroid`). Declararlo en ambas mantiene Room
+    // generando la implementación con cualquiera de las dos convenciones.
+    add("kspAndroid", libs.androidx.room.compiler)
     add("kspAndroidMain", libs.androidx.room.compiler)
     if (System.getProperty("os.name").startsWith("Mac")) {
         add("kspIosX64Main", libs.androidx.room.compiler)

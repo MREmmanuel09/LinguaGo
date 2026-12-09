@@ -65,6 +65,14 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   Android, Vosk recibe la frase objetivo como gramática para reducir
   sustituciones del reconocedor.
 
+### Corregido
+
+- **Arranque de la app (Room + KSP):** el APK no incluía
+  `LinguagoDatabase_Impl` porque AGP 9.4 y KSP 2.3.12 resolvían el procesador
+  con nombres de configuración distintos; la app cerraba al abrir con
+  `ClassNotFoundException`. `room-compiler` se declara ahora en `kspAndroid`
+  y `kspAndroidMain`, y la trampa queda documentada en `AGENTS.md`.
+
 ## [3.5.4] - 2026-11-18
 
 Mejora de legibilidad y corrección del contraste en modo oscuro.
