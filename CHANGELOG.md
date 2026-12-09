@@ -60,8 +60,10 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 - **Repetición hablada tolerante al STT:** `SpeakRepeat` ya no exige igualdad
   exacta de la frase normalizada; compara por similitud de caracteres
   normalizados (sin diacríticos, puntuación ni espacios) con un presupuesto de
-  error acotado, así una pronunciación casi nativa no se marca como fallo por
-  una terminación o una vocal transcrita distinto.
+  error acotado, acepta homófonos por clave fonética (`there`/`their`,
+  `meet`/`met`) y avisa «Casi lo tienes» cuando el fallo es por poco. En
+  Android, Vosk recibe la frase objetivo como gramática para reducir
+  sustituciones del reconocedor.
 
 ## [3.5.4] - 2026-11-18
 

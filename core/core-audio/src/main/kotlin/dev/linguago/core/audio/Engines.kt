@@ -46,11 +46,24 @@ interface SttEngine {
      * Captura en vivo (ADR-020): emite energía RMS cada ~50 ms y los
      * parciales de Vosk; la última emisión trae el texto final. El flujo
      * cierra micrófono y recognizer al completarse o cancelarse.
+     *
+     * [hints] son frases esperadas (p. ej. la frase a repetir): el motor
+     * Android las usa como gramática para sesgar la decodificación. Un motor
+     * que no soporte sesgo las ignora.
      */
-    fun observeTranscription(language: Language): Flow<SpeechCaptureUpdate>
+    fun observeTranscription(
+        language: Language,
+        hints: List<String> = emptyList(),
+    ): Flow<SpeechCaptureUpdate>
 
-    /** Reconoce el habla del usuario y devuelve la transcripción. */
-    suspend fun transcribe(language: Language): TranscriptionResult
+    /**
+     * Reconoce el habla del usuario y devuelve la transcripción.
+     * [hints] sesga el reconocimiento hacia las frases esperadas.
+     */
+    suspend fun transcribe(
+        language: Language,
+        hints: List<String> = emptyList(),
+    ): TranscriptionResult
 }
 
 /** Resultado de una transcripción (normalización de acentos incluida). */

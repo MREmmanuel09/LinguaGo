@@ -57,6 +57,8 @@ data class ExerciseFeedback(
     val correctAnswer: AnswerKey? = null,
     /** `true` si el ejercicio admite un reintento pedagógico (ADR-030). */
     val retryAvailable: Boolean = false,
+    /** `true` si falló por poco: la UI lo anima a reintentar. */
+    val nearMiss: Boolean = false,
     /**
      * `true` cuando el usuario omitió un ejercicio de voz (B-02): el avance es
      * neutro, sin penalización visual, de combo ni de nota.
@@ -461,9 +463,12 @@ class LessonViewModel
             val busy = state.listening || state.feedback != null
             if (busy || !state.speechAvailable || state.answerLocked) return
             _uiState.update { it.copy(listening = true, recognized = null) }
+            // Sesgo del STT hacia la frase objetivo: en repetición reduce las
+            // sustituciones del reconocedor (Vosk lo usa como gramática).
+            val target = (currentExercise() as? Exercise.SpeakRepeat)?.targetPhrase
             speechJob =
                 viewModelScope.launch {
-                    val result = sttEngine.transcribe(language)
+                    val result = sttEngine.transcribe(language, hints = listOfNotNull(target))
                     _uiState.update { it.copy(listening = false, recognized = result.text.ifBlank { null }) }
                     submitAnswer(ExerciseAnswer.SpokenText(result.text))
                 }
@@ -1012,6 +1017,7 @@ class LessonViewModel
                                                 exercise.answerKey()
                                             },
                                         retryAvailable = canRetry,
+                                        nearMiss = grading.nearMiss,
                                         skipped = skipped,
                                     ),
                                 xpEarned =

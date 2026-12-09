@@ -56,6 +56,7 @@ public fun FeedbackSheet(
     message: String,
     modifier: Modifier = Modifier,
     skipped: Boolean = false,
+    nearMiss: Boolean = false,
     diagnostic: String? = null,
     idiom: String? = null,
     culturalNote: String? = null,
@@ -78,6 +79,7 @@ public fun FeedbackSheet(
         when {
             skipped -> "Ejercicio omitido"
             isCorrect -> "¡Correcto!"
+            nearMiss -> "Casi lo tienes"
             else -> "Revisa la respuesta"
         }
 

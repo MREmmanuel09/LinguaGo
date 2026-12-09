@@ -927,6 +927,7 @@ private fun FeedbackPanel(
     FeedbackSheet(
         isCorrect = feedback.isCorrect,
         message = if (feedback.isCorrect) "¡Correcto!" else "Revisa la respuesta",
+        nearMiss = feedback.nearMiss,
         skipped = feedback.skipped,
         diagnostic = feedback.diagnostic,
         idiom = feedback.idiom,

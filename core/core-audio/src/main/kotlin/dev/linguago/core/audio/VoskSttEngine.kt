@@ -55,23 +55,34 @@ public class VoskSttEngine
             }
         }
 
-        override fun observeTranscription(language: Language): Flow<SpeechCaptureUpdate> =
+        override fun observeTranscription(
+            language: Language,
+            hints: List<String>,
+        ): Flow<SpeechCaptureUpdate> =
             flow {
                 if (!isReadyFor(language)) warmUp(language)
+                val grammar = VoskGrammar.fromHints(hints)
                 lane(language).use { model ->
                     SpeechCapture(
                         createSource = { AudioRecordSource(sampleRateHz = SAMPLE_RATE_HZ) },
                         createRecognizer = {
-                            VoskStreamRecognizer(model = model, sampleRateHz = SAMPLE_RATE_HZ)
+                            VoskStreamRecognizer(
+                                model = model,
+                                sampleRateHz = SAMPLE_RATE_HZ,
+                                grammar = grammar,
+                            )
                         },
                         nanoTime = System::nanoTime,
                     ).run { update -> emit(update) }
                 }
             }.flowOn(Dispatchers.IO)
 
-        override suspend fun transcribe(language: Language): TranscriptionResult {
+        override suspend fun transcribe(
+            language: Language,
+            hints: List<String>,
+        ): TranscriptionResult {
             var finalText: String? = null
-            observeTranscription(language).collect { update -> update.finalText?.let { finalText = it } }
+            observeTranscription(language, hints).collect { update -> update.finalText?.let { finalText = it } }
             val text = finalText.orEmpty()
             val confidence = if (text.isBlank()) MEANINGLESS_CONFIDENCE else CONFIDENT
             return TranscriptionResult(text = text.trim(), confidence = confidence)
@@ -270,23 +281,39 @@ private class AudioRecordSource(
 private class VoskStreamRecognizer(
     model: Model,
     sampleRateHz: Int,
+    grammar: String? = null,
 ) : StreamRecognizer {
-    private val recognizer = Recognizer(model, sampleRateHz.toFloat())
+    private val recognizer =
+        if (grammar == null) {
+            Recognizer(model, sampleRateHz.toFloat())
+        } else {
+            Recognizer(model, sampleRateHz.toFloat(), grammar)
+        }
 
     override fun acceptWaveForm(
         buffer: ByteArray,
         length: Int,
     ): Boolean = recognizer.acceptWaveForm(buffer, length)
 
-    override fun resultText(): String = JSONObject(recognizer.result).optString("text", "")
+    override fun resultText(): String = clean(JSONObject(recognizer.result).optString("text", ""))
 
-    override fun partialText(): String = JSONObject(recognizer.partialResult).optString("partial", "")
+    override fun partialText(): String = clean(JSONObject(recognizer.partialResult).optString("partial", ""))
 
-    override fun finalText(): String = JSONObject(recognizer.finalResult).optString("text", "")
+    override fun finalText(): String = clean(JSONObject(recognizer.finalResult).optString("text", ""))
 
     override fun close() {
         runCatching { recognizer.close() }
     }
 }
+
+/**
+ * Quita el token `[unk]` que Vosk inserta cuando la gramática no cubre lo
+ * dicho: no es texto pronunciado y ensuciaría la comparación con el modelo.
+ */
+internal fun cleanVoskText(text: String): String = text.replace("[unk]", " ").replace(WHITESPACE, " ").trim()
+
+private fun clean(text: String): String = cleanVoskText(text)
+
+private val WHITESPACE = Regex("\\s+")
 
 private const val SAMPLE_RATE_HZ = 16000
