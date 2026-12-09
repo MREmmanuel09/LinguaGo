@@ -20,7 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,6 +61,11 @@ import dev.linguago.core.ui.util.rememberAnimationsEnabled
  * en la fase de `graphicsLayer`, la colisión usa `LayoutCoordinates` y la
  * única recomposición es el resaltado del hueco objetivo (I8, I3). El pasaje
  * usa `WordGlossaryText` para consultar traducciones con long-press (ADR-040).
+ *
+ * Siempre hay un único hueco activo ([activeBlankIndex]): el toque en una
+ * ficha lo rellena y avanza al siguiente vacío; el toque en un hueco lleno lo
+ * libera y lo deja activo. El drag & drop reutiliza el mismo estado para no
+ * dejar resaltados huérfanos.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -76,20 +83,27 @@ public fun ClozeDragDropBoard(
     val colors = MaterialTheme.colorScheme
     val tapMode = touchExplorationOverride ?: rememberTouchExplorationEnabled()
     val drag = remember(segments) { ClozeDragState() }
-    val blankNumbers =
+    val blankIds =
         remember(segments) {
-            val numbers = mutableMapOf<String, Int>()
-            var next = 1
-            for (segment in segments) {
-                if (segment is ClozeSegment.BlankReference) {
-                    numbers[segment.id] = next
-                    next += 1
-                }
-            }
-            numbers.toMap()
+            segments.filterIsInstance<ClozeSegment.BlankReference>().map { it.id }
         }
-    var selectedOption by remember(options) { mutableStateOf<String?>(null) }
+    val blankNumbers = remember(blankIds) { blankIds.withIndex().associate { (index, id) -> id to index + 1 } }
+    var activeBlankIndex by remember(blankIds) { mutableIntStateOf(firstEmptyBlankIndex(blankIds, filled)) }
+    // Re-sincroniza tras cada cambio de `filled` (tap, drag o limpieza externa):
+    // el hueco activo siempre apunta a uno vacío mientras queden huecos.
+    LaunchedEffect(blankIds, filled) {
+        activeBlankIndex = normalizeActiveBlank(blankIds, filled, activeBlankIndex)
+    }
     val freeOptions = options.distinct().filterNot { option -> option in filled.values }
+
+    fun assignToActiveBlank(option: String) {
+        val target =
+            blankIds.getOrNull(activeBlankIndex)?.takeIf { filled[it] == null }
+                ?: blankIds.firstOrNull { filled[it] == null }
+                ?: return
+        onAssign(target, option)
+        activeBlankIndex = normalizeActiveBlank(blankIds, filled + (target to option), activeBlankIndex)
+    }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FlowRow(
@@ -109,20 +123,16 @@ public fun ClozeDragDropBoard(
                     is ClozeSegment.BlankReference ->
                         ClozeBlankSlot(
                             number = blankNumbers[segment.id] ?: 0,
-                            blankId = segment.id,
                             option = filled[segment.id],
+                            // Durante el arrastre manda el hueco bajo el puntero:
+                            // un único resaltado fuerte en todo momento.
+                            active = blankNumbers[segment.id]?.minus(1) == activeBlankIndex && drag.dragging == null,
                             isTarget = drag.target == segment.id,
                             enabled = enabled,
                             register = { coordinates -> drag.blankCoords[segment.id] = coordinates },
                             onClick = {
-                                val chosen = selectedOption
-                                when {
-                                    filled[segment.id] != null -> onClearBlank(segment.id)
-                                    chosen != null -> {
-                                        onAssign(segment.id, chosen)
-                                        selectedOption = null
-                                    }
-                                }
+                                if (filled[segment.id] != null) onClearBlank(segment.id)
+                                blankNumbers[segment.id]?.let { activeBlankIndex = it - 1 }
                             },
                         )
                 }
@@ -136,21 +146,21 @@ public fun ClozeDragDropBoard(
             freeOptions.forEach { option ->
                 ClozeOptionChip(
                     option = option,
-                    selected = selectedOption == option,
                     dragging = drag.dragging == option,
                     enabled = enabled,
                     drag = drag,
                     register = { coordinates -> drag.optionCoords[option] = coordinates },
-                    onSelect = { selectedOption = if (selectedOption == option) null else option },
+                    onTap = { assignToActiveBlank(option) },
                     onAssigned = { blankId, dropped ->
                         onAssign(blankId, dropped)
-                        selectedOption = null
+                        activeBlankIndex =
+                            normalizeActiveBlank(blankIds, filled + (blankId to dropped), activeBlankIndex)
                     },
                 )
             }
         }
         Text(
-            text = if (tapMode) "Toca una opción y luego el hueco" else "Arrastra las palabras a los huecos",
+            text = if (tapMode) "Toca una palabra: se coloca en el hueco activo" else "Arrastra las palabras a los huecos",
             style = MaterialTheme.typography.labelLarge,
             color = colors.onSurfaceVariant,
         )
@@ -185,40 +195,49 @@ private class ClozeDragState {
 
 /**
  * Hueco del pasaje: muestra la opción colocada o un espacio vacío. Tap en
- * un hueco lleno lo libera; tap en uno vacío coloca la opción seleccionada.
+ * un hueco lleno lo libera; tap en uno vacío lo deja como activo, donde caerá
+ * la próxima ficha.
  */
 @Composable
 private fun ClozeBlankSlot(
     number: Int,
-    blankId: String,
     option: String?,
+    active: Boolean,
     isTarget: Boolean,
     enabled: Boolean,
     register: (LayoutCoordinates) -> Unit,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val description = if (option == null) "Hueco $number vacío" else "Hueco $number: $option"
+    val shape = RoundedCornerShape(8.dp)
+    val highlighted = active || isTarget
+    val description =
+        buildString {
+            append("Hueco $number")
+            if (active) append(", activo")
+            if (option == null) append(", vacío") else append(": $option")
+        }
     Box(
         modifier =
             Modifier
                 .onGloballyPositioned { coordinates -> register(coordinates) }
                 .widthIn(min = 56.dp)
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(shape)
                 .border(
-                    width = 1.dp,
-                    color = if (isTarget) colors.primary else colors.outline,
-                    shape = RoundedCornerShape(8.dp),
+                    width = if (highlighted) 2.dp else 1.dp,
+                    color = if (highlighted) colors.primary else colors.outline,
+                    shape = shape,
                 ).background(
                     when {
                         option != null -> colors.secondaryContainer
-                        isTarget -> colors.primary.copy(alpha = 0.12f)
+                        highlighted -> colors.primary.copy(alpha = 0.16f)
                         else -> colors.surfaceVariant
                     },
                 ).feedbackClickable(FeedbackCue.SELECT, enabled = enabled, onClick = onClick)
                 .semantics {
                     role = Role.Button
+                    selected = active
                     contentDescription = description
                 }.padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -231,16 +250,15 @@ private fun ClozeBlankSlot(
     }
 }
 
-/** Chip arrastrable: tap lo selecciona; arrastre lo coloca en un hueco. */
+/** Chip arrastrable: tap lo coloca en el hueco activo; arrastre lo lleva a otro. */
 @Composable
 private fun ClozeOptionChip(
     option: String,
-    selected: Boolean,
     dragging: Boolean,
     enabled: Boolean,
     drag: ClozeDragState,
     register: (LayoutCoordinates) -> Unit,
-    onSelect: () -> Unit,
+    onTap: () -> Unit,
     onAssigned: (blankId: String, option: String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -253,11 +271,7 @@ private fun ClozeOptionChip(
     Text(
         text = option,
         style = MaterialTheme.typography.bodyMedium,
-        color =
-            when {
-                dragging || selected -> colors.onPrimary
-                else -> colors.onSurface
-            },
+        color = if (dragging) colors.onPrimary else colors.onSurface,
         modifier =
             Modifier
                 .onGloballyPositioned { coordinates -> register(coordinates) }
@@ -270,15 +284,10 @@ private fun ClozeOptionChip(
                     scaleX = scale
                     scaleY = scale
                 }.clip(RoundedCornerShape(12.dp))
-                .background(
-                    when {
-                        dragging || selected -> colors.primary
-                        else -> colors.surface
-                    },
-                ).feedbackClickable(FeedbackCue.SELECT, enabled = enabled, onClick = onSelect)
+                .background(if (dragging) colors.primary else colors.surface)
+                .feedbackClickable(FeedbackCue.SELECT, enabled = enabled, onClick = onTap)
                 .semantics {
                     role = Role.Button
-                    this.selected = selected
                 }.padding(horizontal = 12.dp, vertical = 14.dp)
                 .pointerInput(option, enabled) {
                     if (!enabled) return@pointerInput
@@ -329,6 +338,30 @@ private fun rememberTouchExplorationEnabled(): Boolean {
         onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
     }
     return enabled.value
+}
+
+/** Índice del primer hueco vacío; `0` si no hay huecos o todos están llenos. */
+internal fun firstEmptyBlankIndex(
+    blankIds: List<String>,
+    filled: Map<String, String>,
+): Int = blankIds.indexOfFirst { filled[it] == null }.coerceAtLeast(0)
+
+/**
+ * Reubica el hueco activo tras un cambio en [filled]: conserva el actual si
+ * sigue vacío y, si no, salta al siguiente vacío (o al anterior si no queda
+ * ninguno por delante). Sin huecos vacíos conserva el índice acotado.
+ */
+internal fun normalizeActiveBlank(
+    blankIds: List<String>,
+    filled: Map<String, String>,
+    active: Int,
+): Int {
+    if (blankIds.isEmpty()) return 0
+    val current = active.coerceIn(0, blankIds.lastIndex)
+    if (filled[blankIds[current]] == null) return current
+    val forward = (current + 1 until blankIds.size).firstOrNull { filled[blankIds[it]] == null }
+    if (forward != null) return forward
+    return (current - 1 downTo 0).firstOrNull { filled[blankIds[it]] == null } ?: current
 }
 
 @Preview(showBackground = true)
