@@ -530,6 +530,15 @@ los tests pasaron a `androidHostTest`. La app añade `okhttp` directo porque ya
 no llega como `api` del módulo. Gate Android en verde
 (`ktlintCheck detekt validateContent test allTests :app:assembleEnDebug`).
 
+**Estado 2026-12-08 (paso 4 completado, ADR-064):** `core-sync` se convirtió a
+módulo KMP de AGP. `CloudProvider`, `DelegatingCloudProvider`,
+`NoopCloudProvider`, `SnapshotCodec` y `SyncEngine` viven en `commonMain` con
+el shim DI portable; `SyncModule` y `CloudProviderKey` (Hilt) se movieron al
+composition root de la app y se eliminó la dependencia WorkManager no usada.
+Los 15 tests pasan en `commonTest` (`kotlin.test`). Ktor Client y los
+proveedores local/Drive siguen pendientes: hoy viven en `core-auth`
+(`androidMain`, OkHttp) y se portan con el envelope v2 (paso 5).
+
 **Tareas**
 
 - Convertir `core-data` a KMP:

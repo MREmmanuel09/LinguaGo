@@ -41,6 +41,11 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   (OAuth/PKCE, modelos y contratos portables; Keystore, DataStore y OkHttp en
   `androidMain`). Los módulos Hilt de auth se mueven al composition root de la
   app y los tests a `androidHostTest`.
+- **Capa de sync KMP (Fase 2, paso 4):** `core-sync` pasa a módulo KMP de AGP
+  con codec, merge y motor en `commonMain`; el shim DI portable sustituye a
+  `javax.inject` y el wiring Hilt (`SyncModule`, `CloudProviderKey`) se muda al
+  composition root de la app. Se elimina la dependencia WorkManager no usada y
+  los tests pasan a `commonTest` con `kotlin.test`.
 
 ## [3.5.4] - 2026-11-18
 
