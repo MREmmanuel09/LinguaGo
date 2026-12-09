@@ -26,6 +26,12 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   con Room multiplataforma; entidades, DAOs, base de datos y migraciones v1→v5
   en `commonMain`. El gate del CI suma `allTests` para no saltarse los tests
   de los módulos KMP.
+- **Capa de datos KMP (Fase 2, paso 2):** DataStore multiplataforma para
+  ajustes y gemas. Interfaz portable `PreferencesStoreProvider` en
+  `commonMain` y `AndroidPreferencesStoreProvider` que conserva la ruta
+  histórica (`filesDir/datastore/<name>.preferences_pb`); ajustes, gemas y
+  progreso en `commonMain` sobre esa interfaz, con shim DI y reloj KMP. Binding
+  Hilt en el DataModule de la app y bridge Koin en `SharedModule`.
 
 ## [3.5.4] - 2026-11-18
 

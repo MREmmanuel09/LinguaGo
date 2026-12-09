@@ -1,25 +1,19 @@
 package dev.linguago.core.data.preferences
 
-import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.linguago.core.common.Inject
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.domain.model.ThemeMode
 import dev.linguago.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import java.io.IOException
-import javax.inject.Inject
-import javax.inject.Singleton
-
-/** Instancia única de DataStore para todas las preferencias del usuario. */
-private val Context.userPreferences by preferencesDataStore(name = "linguago_user_preferences")
+import okio.IOException
 
 /**
  * Preferencias del usuario sobre DataStore (ADR-005). Son transitorias en
@@ -29,35 +23,37 @@ private val Context.userPreferences by preferencesDataStore(name = "linguago_use
 public class SettingsRepositoryImpl
     @Inject
     constructor(
-        @ApplicationContext private val context: Context,
+        stores: PreferencesStoreProvider,
     ) : SettingsRepository {
+        private val dataStore = stores.create(STORE_NAME)
+
         override val selectedCourseId: Flow<String?> =
-            context.userPreferences.data
+            dataStore.data
                 .catch { e -> emit(recoveryPreferences(e)) }
                 .map { preferences -> preferences[PrefKeys.SELECTED_COURSE_ID] }
 
         override val themeMode: Flow<ThemeMode> =
-            context.userPreferences.data
+            dataStore.data
                 .catch { e -> emit(recoveryPreferences(e)) }
                 .map { preferences -> decodeThemeMode(preferences[PrefKeys.THEME_MODE]) }
 
         override val soundEffectsEnabled: Flow<Boolean> =
-            context.userPreferences.data
+            dataStore.data
                 .catch { e -> emit(recoveryPreferences(e)) }
                 .map { preferences -> preferences[PrefKeys.SOUND_EFFECTS_ENABLED] ?: true }
 
         override val hapticsEnabled: Flow<Boolean> =
-            context.userPreferences.data
+            dataStore.data
                 .catch { e -> emit(recoveryPreferences(e)) }
                 .map { preferences -> preferences[PrefKeys.HAPTICS_ENABLED] ?: true }
 
         override val openedChestIds: Flow<Set<String>> =
-            context.userPreferences.data
+            dataStore.data
                 .catch { e -> emit(recoveryPreferences(e)) }
                 .map { preferences -> preferences[PrefKeys.OPENED_CHEST_IDS].orEmpty() }
 
         override suspend fun updateSelectedCourse(courseId: String?) {
-            context.userPreferences.edit { preferences ->
+            dataStore.edit { preferences ->
                 if (courseId == null) {
                     preferences.remove(PrefKeys.SELECTED_COURSE_ID)
                 } else {
@@ -67,25 +63,25 @@ public class SettingsRepositoryImpl
         }
 
         override suspend fun updateThemeMode(mode: ThemeMode) {
-            context.userPreferences.edit { preferences ->
+            dataStore.edit { preferences ->
                 preferences[PrefKeys.THEME_MODE] = mode.name
             }
         }
 
         override suspend fun updateSoundEffectsEnabled(enabled: Boolean) {
-            context.userPreferences.edit { preferences ->
+            dataStore.edit { preferences ->
                 preferences[PrefKeys.SOUND_EFFECTS_ENABLED] = enabled
             }
         }
 
         override suspend fun updateHapticsEnabled(enabled: Boolean) {
-            context.userPreferences.edit { preferences ->
+            dataStore.edit { preferences ->
                 preferences[PrefKeys.HAPTICS_ENABLED] = enabled
             }
         }
 
         override suspend fun markChestOpened(unitId: String) {
-            context.userPreferences.edit { preferences ->
+            dataStore.edit { preferences ->
                 val current = preferences[PrefKeys.OPENED_CHEST_IDS].orEmpty()
                 preferences[PrefKeys.OPENED_CHEST_IDS] = current + unitId
             }
@@ -103,5 +99,9 @@ public class SettingsRepositoryImpl
             val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
             val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
             val OPENED_CHEST_IDS = stringSetPreferencesKey("opened_chest_ids")
+        }
+
+        private companion object {
+            const val STORE_NAME = "linguago_user_preferences"
         }
     }

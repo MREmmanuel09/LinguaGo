@@ -8,6 +8,7 @@ import dev.linguago.core.common.DefaultDispatcherProvider
 import dev.linguago.core.common.Result
 import dev.linguago.core.data.database.LinguagoDatabase
 import dev.linguago.core.data.database.WordProgressEntity
+import dev.linguago.core.data.preferences.AndroidPreferencesStoreProvider
 import dev.linguago.core.data.preferences.GemsStore
 import dev.linguago.core.domain.model.LessonId
 import dev.linguago.core.domain.model.SyncSnapshot
@@ -42,7 +43,7 @@ public class ProgressRepositoryV5Test {
                     LinguagoDatabase::class.java,
                 ).allowMainThreadQueries()
                 .build()
-        repository = ProgressRepositoryImpl(database, GemsStore(context), DefaultDispatcherProvider())
+        repository = ProgressRepositoryImpl(database, GemsStore(AndroidPreferencesStoreProvider(context)), DefaultDispatcherProvider())
     }
 
     @After

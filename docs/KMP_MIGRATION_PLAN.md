@@ -501,12 +501,16 @@ convenciones KMP en `AGENTS.md` (pendiente de commit al final de la fase).
 **Objetivo:** que la persistencia y el respaldo sean idénticos en ambas
 plataformas, incluido el progreso existente.
 
-**Estado 2026-12-08 (paso 1 en curso, ADR-064):** `core-data` convertido a
-módulo KMP de AGP (`com.android.kotlin.multiplatform.library`); entidades,
-DAOs, `LinguagoDatabase` y las migraciones v1→v5 viven en `commonMain`.
-Repositorios y DataStore siguen en `androidMain`; los módulos Hilt se movieron
-al composition root (`app`) porque el plugin de Hilt no puede aplicarse a un
-módulo KMP. Gate Android con `allTests` en verde.
+**Estado 2026-12-08 (paso 1 y paso 2 completados, ADR-064):** el paso 1 convirtió
+`core-data` a módulo KMP de AGP (`com.android.kotlin.multiplatform.library`);
+entidades, DAOs, `LinguagoDatabase` y las migraciones v1→v5 viven en
+`commonMain`. El paso 2 movió los repositorios de ajustes/gemas/progreso a
+`commonMain` sobre la interfaz portable `PreferencesStoreProvider`
+(`AndroidPreferencesStoreProvider` conserva la ruta `filesDir/datastore/<name>`),
+con shim DI portable y reloj multiplataforma (`kotlin.time.Clock`). El
+binding Hilt vive en el DataModule de la app y el bridge Koin en
+`SharedModule`. Gate Android en verde con `ktlintCheck detekt validateContent
+test allTests` y APK de instrumentados `:core:core-data:assembleAndroidDeviceTest`.
 
 **Tareas**
 

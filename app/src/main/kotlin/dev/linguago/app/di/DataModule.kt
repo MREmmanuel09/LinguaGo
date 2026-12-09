@@ -12,6 +12,8 @@ import dev.linguago.core.common.DefaultDispatcherProvider
 import dev.linguago.core.common.DispatcherProvider
 import dev.linguago.core.data.database.DatabaseMigrations
 import dev.linguago.core.data.database.LinguagoDatabase
+import dev.linguago.core.data.preferences.AndroidPreferencesStoreProvider
+import dev.linguago.core.data.preferences.PreferencesStoreProvider
 import dev.linguago.core.data.preferences.SettingsRepositoryImpl
 import dev.linguago.core.data.repository.CompleteLessonUseCaseImpl
 import dev.linguago.core.data.repository.ConsumeHeartUseCaseImpl
@@ -66,6 +68,17 @@ public object DataModule {
     @Provides
     @Singleton
     public fun providesDispatcherProvider(): DispatcherProvider = DefaultDispatcherProvider()
+
+    /**
+     * Fábrica de DataStores de preferencias (Fase 2, ADR-064): Hilt no procesa
+     * módulos KMP, así que el único binding de la interfaz KMP lo provee desde el
+     * composition root de la app.
+     */
+    @Provides
+    @Singleton
+    public fun providesPreferencesStoreProvider(
+        @ApplicationContext context: Context,
+    ): PreferencesStoreProvider = AndroidPreferencesStoreProvider(context)
 
     private const val DATABASE_NAME = "linguago.db"
 }

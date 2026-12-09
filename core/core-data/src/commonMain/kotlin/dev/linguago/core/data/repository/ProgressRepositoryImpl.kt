@@ -1,8 +1,10 @@
 package dev.linguago.core.data.repository
 
 import dev.linguago.core.common.DispatcherProvider
+import dev.linguago.core.common.Inject
 import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
+import dev.linguago.core.common.Singleton
 import dev.linguago.core.data.database.DailyActivityEntity
 import dev.linguago.core.data.database.HeartsProgressEntity
 import dev.linguago.core.data.database.LessonProgressDao
@@ -32,8 +34,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.todayIn
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.time.Clock
 
 /**
@@ -217,7 +217,7 @@ public class ProgressRepositoryImpl
         override suspend fun snapshot(): Result<SyncSnapshot> =
             withContext(dispatchers.io) {
                 try {
-                    Result.success(buildSnapshot(System.currentTimeMillis()))
+                    Result.success(buildSnapshot(Clock.System.now().toEpochMilliseconds()))
                 } catch (e: Exception) {
                     Result.error(LinguaError.Unknown)
                 }
@@ -300,7 +300,7 @@ public class ProgressRepositoryImpl
 
         /** Vidas efectivas aplicando la regeneración por tiempo (ADR-025). */
         private suspend fun effectiveHearts(): HeartsState {
-            val now = System.currentTimeMillis() / 1000L
+            val now = Clock.System.now().toEpochMilliseconds() / 1000L
             val stored = database.heartsProgressDao().load()
             return HeartsRules.regenerated(stored?.toDomain() ?: HeartsRules.initial(now), now)
         }
