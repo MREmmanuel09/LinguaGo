@@ -539,6 +539,15 @@ Los 15 tests pasan en `commonTest` (`kotlin.test`). Ktor Client y los
 proveedores local/Drive siguen pendientes: hoy viven en `core-auth`
 (`androidMain`, OkHttp) y se portan con el envelope v2 (paso 5).
 
+**Estado 2026-12-08 (paso 5 en curso, ADR-062/ADR-064):** primera parte del
+envelope v2 en `core-sync`: `SnapshotEnvelope` (formato versionado con KDF,
+sal, IVs, DEK envuelta por secreto y por dispositivo, AAD canónica) y
+`SnapshotCrypto` (cifrado/descifrado AES-GCM-256, re-envoltura sin re-cifrar,
+migración v1→v2). Las primitivas vienen de `cryptography-kotlin` (ADR-065:
+JCA en Android, CryptoKit/CommonCrypto en Apple) y se validan con vectores
+contra JCE. Pendiente: wiring en `SyncEngine`/UI del secreto y restore
+cruzado Android↔iOS.
+
 **Tareas**
 
 - Convertir `core-data` a KMP:

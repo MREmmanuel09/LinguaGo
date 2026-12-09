@@ -2922,3 +2922,59 @@ de la migración de Room.
   hasta entonces no se promete sync multiplataforma.
 - La verificación en simulador iOS de cada paso depende de un host macOS o
   del job macOS de CI (hoy no disponible en desarrollo local).
+
+---
+
+## ADR-065: primitivas criptográficas KMP para el envelope v2 (cryptography-kotlin)
+
+- **Fecha:** 2026-12-08
+- **Estado:** Aceptada
+- **Se aplica en:** `core/core-sync`, `core/core-auth` y los targets Apple del
+  futuro `:shared`.
+- **Relacionado con:** ADR-014 (cifrado AEAD), ADR-062 (respaldo portable),
+  ADR-064 (orden de la Fase 2 KMP).
+
+### Contexto
+
+ADR-062 exige AES-GCM-256 y PBKDF2-HMAC-SHA256 (o Argon2id) en código común
+para que un mismo respaldo se restaure en Android e iOS. Implementar esas
+primitivas a mano viola la regla de no escribir criptografía propia sin
+vectores. En iOS la dificultad es real: CommonCrypto no ofrece AES-GCM y
+CryptoKit es Swift, no interopable directamente desde Kotlin/Native sin un
+wrapper en el shell.
+
+### Decisión
+
+1. Se adopta `dev.whyoleg.cryptography:cryptography-core` con
+   `cryptography-provider-optimal` 0.6.x: el proveedor `optimal` usa JCA/JDK
+   en Android/JVM y CryptoKit con respaldo de CommonCrypto en Apple.
+2. El envelope v2 vive en `core-sync` (`SnapshotEnvelope`, `SnapshotCrypto`):
+   DEK de 256 bits por respaldo, AES-GCM-256 con IV de 96 bits, PBKDF2-SHA256
+   con 600.000 iteraciones por defecto (versionadas en el envelope) y AAD
+   canónica que liga cada ciphertext a sus metadatos. La DEK puede envolverse
+   además con la clave del dispositivo (`CryptoService`).
+3. No se implementa AES-GCM ni PBKDF2 a mano: las primitivas son del
+   proveedor de plataforma y se verifican con vectores contrastados contra JCE
+   en `androidHostTest`.
+
+### Alternativas consideradas
+
+- **Criptografía propia en Kotlin común:** descartada; AES-GCM y el manejo de
+  tags son propensos a errores sutiles y no es auditable.
+- **libsodium (XChaCha20-Poly1305 + Argon2id):** sólida, pero cambia el
+  algoritmo fijado por ADR-062 y añade binarios nativos a ambas plataformas.
+- **OpenSSL3 prebuilt:** funciona, pero suma una dependencia nativa pesada
+  cuando CryptoKit ya cubre Apple.
+- **Wrapper Swift de CryptoKit en `iosApp`:** parte la lógica fuera de Kotlin
+  y exige Mac/Xcode para cada cambio.
+
+### Consecuencias
+
+- Nueva dependencia multiplataforma (Apache-2.0) en `core-sync`.
+- Requiere Kotlin 2.3+; el repo usa 2.4.21.
+- En Android R8 ya conserva los providers vía ServiceLoader; en JVM de
+  escritorio haría falta un keep explícito (no aplica hoy).
+- El proveedor CryptoKit solo soporta tag GCM de 128 bits, que es el que usa
+  el envelope; la validación real en iOS depende de host macOS o CI.
+- El wiring del secreto en la UI de sync y el restore cruzado quedan como
+  continuación del paso 5 de ADR-064.

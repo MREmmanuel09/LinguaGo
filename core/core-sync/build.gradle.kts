@@ -1,5 +1,6 @@
 plugins {
     id("linguago.kmp.android.library")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
@@ -22,6 +23,9 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             // Codec del snapshot v1 (ADR-013); misma lib que el contenido (ADR-009).
             api(libs.kotlinx.serialization.json)
+            // Envelope v2 del respaldo (ADR-062): AES-GCM/PBKDF2 multiplataforma.
+            implementation(libs.cryptography.core)
+            implementation(libs.cryptography.provider.optimal)
         }
         androidMain.dependencies {
             // El shim DI de core-common es un typealias de javax.inject en JVM:

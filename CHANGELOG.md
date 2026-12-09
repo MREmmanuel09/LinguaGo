@@ -46,6 +46,12 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   `javax.inject` y el wiring Hilt (`SyncModule`, `CloudProviderKey`) se muda al
   composition root de la app. Se elimina la dependencia WorkManager no usada y
   los tests pasan a `commonTest` con `kotlin.test`.
+- **Respaldo portable (Fase 2, paso 5, parte 1):** envelope v2 en `core-sync`
+  (`SnapshotEnvelope`/`SnapshotCrypto`, ADR-062): DEK por respaldo envuelta con
+  PBKDF2-SHA256 del secreto de recuperación (y opcionalmente con la clave del
+  dispositivo), AES-GCM-256 del snapshot con AAD de metadatos, re-envoltura sin
+  re-cifrar y migración de respaldos v1. Primitivas vía `cryptography-kotlin`
+  (ADR-065) con tests de vectores contra JCE.
 
 ## [3.5.4] - 2026-11-18
 
