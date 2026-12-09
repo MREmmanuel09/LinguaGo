@@ -52,6 +52,11 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   dispositivo), AES-GCM-256 del snapshot con AAD de metadatos, re-envoltura sin
   re-cifrar y migración de respaldos v1. Primitivas vía `cryptography-kotlin`
   (ADR-065) con tests de vectores contra JCE.
+- **Opciones de respuesta aleatorizadas:** el contenido traía la respuesta
+  correcta en la primera posición en el 79% de las opciones (`MultipleChoice` y
+  huecos de cloze al 100%). Las lecciones barajan las opciones en cada intento
+  (`withShuffledOptions`, remapeando `correctIndex`) y los `course.json` se
+  regeneraron con posiciones equilibradas (~33% por posición).
 
 ## [3.5.4] - 2026-11-18
 
