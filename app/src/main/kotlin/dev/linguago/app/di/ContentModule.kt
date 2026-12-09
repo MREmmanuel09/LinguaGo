@@ -1,18 +1,24 @@
-package dev.linguago.core.content
+package dev.linguago.app.di
 
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dev.linguago.core.content.CourseRepositoryImpl
+import dev.linguago.core.content.GetAvailableCoursesUseCaseImpl
+import dev.linguago.core.content.LoadCourseUseCaseImpl
+import dev.linguago.core.content.StartLessonUseCaseImpl
 import dev.linguago.core.domain.repository.CourseRepository
 import dev.linguago.core.domain.usecase.GetAvailableCoursesUseCase
 import dev.linguago.core.domain.usecase.LoadCourseUseCase
 import dev.linguago.core.domain.usecase.StartLessonUseCase
 
 /**
- * Módulo de Hilt de content: publica las implementaciones solo dentro de
- * sus interfaces de dominio. Los use cases de progreso (Submit/Complete/
- * UpdateStreak) los publica core-data en su propio módulo (ADR-005).
+ * Módulo Hilt de content: publica las implementaciones solo dentro de sus
+ * interfaces de dominio (ADR-005/ADR-009). El acceso a los assets se resuelve
+ * por la inyección del implementante `AssetReader` (actual Android); los use
+ * cases de progreso (Submit/Complete/UpdateStreak) los publica core-data en su
+ * propio módulo.
  */
 @Module
 @InstallIn(SingletonComponent::class)

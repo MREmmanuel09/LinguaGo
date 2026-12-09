@@ -19,8 +19,8 @@ import dev.linguago.core.domain.model.MicroLessonSection
 import dev.linguago.core.domain.model.Unit
 import dev.linguago.core.domain.model.UnitId
 import dev.linguago.core.domain.model.VocabFrequencyBand
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * Reglas del validador estructural: falla al primer problema con una
