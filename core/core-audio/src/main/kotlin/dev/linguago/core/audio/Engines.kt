@@ -17,6 +17,9 @@ interface TtsEngine {
     /** Estado observable del warmup del motor para [language] (ADR-020). */
     fun stateFor(language: Language): StateFlow<AudioEngineState>
 
+    /** Disponibilidad en cuatro estados para la UI (Idle/Loading/Ready/Error). */
+    fun readinessFor(language: Language): StateFlow<EngineReadiness>
+
     /** Pre-calienta el motor en `Dispatchers.IO` (idempotente y concurrente). */
     suspend fun warmUp(language: Language)
 
@@ -38,6 +41,9 @@ interface SttEngine {
 
     /** Estado observable del warmup del motor para [language] (ADR-020). */
     fun stateFor(language: Language): StateFlow<AudioEngineState>
+
+    /** Disponibilidad en cuatro estados para la UI (Idle/Loading/Ready/Error). */
+    fun readinessFor(language: Language): StateFlow<EngineReadiness>
 
     /** Pre-calienta el motor en `Dispatchers.IO` (idempotente y concurrente). */
     suspend fun warmUp(language: Language)

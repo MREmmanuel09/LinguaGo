@@ -21,6 +21,8 @@ public class DefaultTtsEngine
 
         override fun stateFor(language: Language): StateFlow<AudioEngineState> = piper.stateFor(language)
 
+        override fun readinessFor(language: Language): StateFlow<EngineReadiness> = piper.readinessFor(language)
+
         override suspend fun warmUp(language: Language) {
             piper.warmUp(language)
             system.warmUp(language)

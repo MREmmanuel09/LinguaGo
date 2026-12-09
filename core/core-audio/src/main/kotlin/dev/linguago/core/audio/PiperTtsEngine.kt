@@ -51,6 +51,8 @@ public class PiperTtsEngine
 
         override fun stateFor(language: Language): StateFlow<AudioEngineState> = warmup.stateOf(language)
 
+        override fun readinessFor(language: Language): StateFlow<EngineReadiness> = warmup.readinessOf(language)
+
         /** `true` si la voz Piper puede pronunciar [text] sin fallback del sistema. */
         public fun canSpeak(
             language: Language,
@@ -106,8 +108,7 @@ public class PiperTtsEngine
 
         /** Verifica, extrae e instancia la voz en IO; publica el estado. */
         private suspend fun warmUpBlocking(language: Language) {
-            val state = warmup.stateOf(language)
-            state.value = AudioEngineState.Verifying
+            warmup.publish(language, AudioEngineState.Verifying)
             val entry =
                 readManifest().firstOrNull { entry ->
                     entry.engine == PIPER &&
@@ -116,7 +117,7 @@ public class PiperTtsEngine
                 }
             if (entry == null) {
                 Log.w(TAG, "sin voz piper verificada para ${language.isoCode}")
-                state.value = AudioEngineState.Degraded("sin voz piper para ${language.isoCode}")
+                warmup.publish(language, AudioEngineState.Degraded("sin voz piper para ${language.isoCode}"))
                 return
             }
             val installed = verifiedVoice(entry)
@@ -124,11 +125,11 @@ public class PiperTtsEngine
                 finishWarmup(language, installed)
                 return
             }
-            state.value = AudioEngineState.Extracting
+            warmup.publish(language, AudioEngineState.Extracting)
             val extracted = extractVoice(entry)
             if (extracted == null) {
                 Log.w(TAG, "no se pudo instalar ${entry.path}")
-                state.value = AudioEngineState.Degraded("instalación de ${entry.path} falló")
+                warmup.publish(language, AudioEngineState.Degraded("instalación de ${entry.path} falló"))
                 return
             }
             finishWarmup(language, extracted)
@@ -139,20 +140,19 @@ public class PiperTtsEngine
             language: Language,
             voice: PiperVoice,
         ) {
-            val state = warmup.stateOf(language)
-            state.value = AudioEngineState.Loading
+            warmup.publish(language, AudioEngineState.Loading)
             val engine = loadEngine(voice)
             if (engine == null) {
-                state.value = AudioEngineState.Degraded("carga de ${voice.id} falló")
+                warmup.publish(language, AudioEngineState.Degraded("carga de ${voice.id} falló"))
                 return
             }
             lifecycle.withLock {
                 if (!lane(language).install(engine)) {
-                    state.value = AudioEngineState.Degraded("motor TTS liberado durante la carga")
+                    warmup.publish(language, AudioEngineState.Degraded("motor TTS liberado durante la carga"))
                     return
                 }
                 voices[language] = voice
-                state.value = AudioEngineState.Ready
+                warmup.publish(language, AudioEngineState.Ready)
             }
         }
 

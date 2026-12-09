@@ -165,7 +165,8 @@ data class LessonUiState(
     // Voz del usuario (SpeakRepeat, Fase 2.3).
     val speechAvailable: Boolean = false,
     // Warmup de motores (F2.1): la UI avisa sin bloquear (I3).
-    val voiceWarmingUp: Boolean = false,
+    val audioLoading: Boolean = false,
+    val speechLoading: Boolean = false,
     val listening: Boolean = false,
     val recognized: String? = null,
 )
@@ -803,21 +804,32 @@ class LessonViewModel
                 )
             }
             prepareExercise(restoredIndex)
-            viewModelScope.launch { ttsEngine.warmUp(language) }
-            viewModelScope.launch { sttEngine.warmUp(language) }
+            warmUpVoices()
             viewModelScope.launch {
                 combine(ttsEngine.stateFor(language), sttEngine.stateFor(language)) { tts, stt ->
-                    tts.isWarmingUp || stt.isWarmingUp
-                }.collect { warmingUp ->
+                    tts to stt
+                }.collect { (tts, stt) ->
                     _uiState.update { state ->
                         state.copy(
                             audioAvailable = ttsEngine.isReadyFor(language),
                             speechAvailable = sttEngine.isReadyFor(language),
-                            voiceWarmingUp = warmingUp,
+                            audioLoading = tts.isWarmingUp,
+                            speechLoading = stt.isWarmingUp,
                         )
                     }
                 }
             }
+        }
+
+        /**
+         * Precarga ambos motores en segundo plano (idempotente: el warmup de
+         * cada motor sale de inmediato si ya está cargando o listo). Se llama
+         * al crear la lección y al abrir la micro-clase «Antes de empezar».
+         */
+        fun warmUpVoices() {
+            val language = targetLanguage ?: return
+            viewModelScope.launch { ttsEngine.warmUp(language) }
+            viewModelScope.launch { sttEngine.warmUp(language) }
         }
 
         /** Guarda el avance mínimo para sobrevivir a la muerte del proceso.

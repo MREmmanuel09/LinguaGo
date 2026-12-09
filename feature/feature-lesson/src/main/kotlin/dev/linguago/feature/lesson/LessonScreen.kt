@@ -110,6 +110,12 @@ fun LessonScreen(
     var exitConfirm by rememberSaveable { mutableStateOf(false) }
     val requestExit: () -> Unit = { exitConfirm = true }
 
+    // Precarga de voces al abrir la micro-clase «Antes de empezar»: el warmup
+    // de los motores es idempotente, así que repetirlo aquí no recarga nada.
+    LaunchedEffect(uiState.briefVisible) {
+        if (uiState.briefVisible) viewModel.warmUpVoices()
+    }
+
     // H1/B-09: Back nunca abandona la lección en curso sin confirmar; en la
     // micro-clase cierra la guía y en pantallas terminales sale directamente.
     BackHandler {
@@ -476,10 +482,6 @@ private fun ExerciseStage(
                 StreakPill(count = uiState.combo)
             }
         }
-        if (uiState.voiceWarmingUp) {
-            Spacer(Modifier.height(8.dp))
-            InfoBanner(message = "Preparando motor de voz offline…")
-        }
         Spacer(Modifier.height(16.dp))
 
         Column(
@@ -675,6 +677,7 @@ private fun Renderer(
                     onPlayAtSpeed = onPlayAtSpeed,
                     enabled = uiState.audioAvailable,
                     speaking = uiState.speaking,
+                    loading = uiState.audioLoading,
                 )
                 OptionsStep(
                     prompt = "¿Qué escuchaste?",
@@ -722,6 +725,7 @@ private fun Renderer(
                 audioEnabled = uiState.audioAvailable,
                 enabled = !uiState.answerLocked,
                 speaking = uiState.speaking,
+                audioLoading = uiState.audioLoading,
             )
         is Exercise.SpeakRepeat ->
             SpeechPanel(
@@ -738,6 +742,8 @@ private fun Renderer(
                 onStop = onStopSpeech,
                 speaking = uiState.speaking,
                 micPermissionDenied = micPermissionDenied,
+                audioLoading = uiState.audioLoading,
+                speechLoading = uiState.speechLoading,
             )
         is Exercise.Translate ->
             TokenBoard(
@@ -1044,7 +1050,19 @@ private fun SpeechPanel(
     modifier: Modifier = Modifier,
     speaking: Boolean = false,
     micPermissionDenied: Boolean = false,
+    audioLoading: Boolean = false,
+    speechLoading: Boolean = false,
 ) {
+    // Si el usuario pulsa el micrófono mientras Vosk carga, la captura queda
+    // encolada y arranca sola en cuanto el motor pasa a Ready (sin bloquear).
+    var recordQueued by remember { mutableStateOf(false) }
+    val autoRecordPending = recordQueued && speechAvailable && !speechLoading && !answerLocked && !listening
+    LaunchedEffect(autoRecordPending) {
+        if (autoRecordPending) {
+            recordQueued = false
+            onRecord()
+        }
+    }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         AudioPanel(
             title = "",
@@ -1052,6 +1070,7 @@ private fun SpeechPanel(
             onPlayAtSpeed = onPlayAtSpeed,
             enabled = audioAvailable,
             speaking = speaking,
+            loading = audioLoading,
         )
         WordGlossaryText(
             text = target,
@@ -1059,7 +1078,7 @@ private fun SpeechPanel(
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        if (!speechAvailable) {
+        if (!speechAvailable && !speechLoading) {
             InfoBanner(
                 message = "Reconocimiento de voz no disponible en este dispositivo.",
             )
@@ -1075,14 +1094,19 @@ private fun SpeechPanel(
         ) {
             MicListeningButton(
                 listening = listening,
-                onClick = onRecord,
-                enabled = speechAvailable && !listening && !answerLocked,
+                onClick = {
+                    if (speechLoading && !speechAvailable) recordQueued = true else onRecord()
+                },
+                enabled = (speechAvailable || speechLoading) && !listening && !answerLocked,
+                loading = speechLoading && !speechAvailable,
             )
         }
         Text(
             text =
                 when {
                     listening -> "Escuchando…"
+                    speechLoading && recordQueued -> "Preparando micrófono… empezará en cuanto esté listo"
+                    speechLoading -> "Preparando micrófono…"
                     !speechAvailable -> "Voz no disponible"
                     answerLocked -> "Respuesta enviada"
                     else -> "Toca el micrófono y repite la frase"
@@ -1124,6 +1148,7 @@ private fun TypePanel(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     speaking: Boolean = false,
+    audioLoading: Boolean = false,
 ) {
     val bringIntoView = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -1140,6 +1165,7 @@ private fun TypePanel(
             onPlayAtSpeed = onPlayAtSpeed,
             enabled = audioEnabled,
             speaking = speaking,
+            loading = audioLoading,
         )
         OutlinedTextField(
             value = value,
@@ -1213,14 +1239,16 @@ private fun AudioPanel(
     modifier: Modifier = Modifier,
     onPlayAtSpeed: ((Float) -> Unit)? = null,
     speaking: Boolean = false,
+    loading: Boolean = false,
 ) {
     AudioPlayerCard(
-        title = if (enabled) title else "Voz no disponible en este dispositivo",
+        title = if (enabled || loading) title else "Voz no disponible en este dispositivo",
         playing = speaking,
         enabled = enabled,
         onPlay = onPlay,
         onPlayAtSpeed = onPlayAtSpeed,
         modifier = modifier,
+        loading = loading,
     )
 }
 
@@ -1376,6 +1404,7 @@ private fun OrderWordsBoard(
                 onPlayAtSpeed = onPlayAtSpeed,
                 enabled = audioAvailable,
                 speaking = speaking,
+                loading = uiState.audioLoading,
             )
         }
         ChosenTokensArea(

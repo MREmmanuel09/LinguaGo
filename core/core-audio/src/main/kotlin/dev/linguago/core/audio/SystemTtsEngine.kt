@@ -40,14 +40,18 @@ public class SystemTtsEngine
 
         override fun stateFor(language: Language): StateFlow<AudioEngineState> = warmup.stateOf(language)
 
+        override fun readinessFor(language: Language): StateFlow<EngineReadiness> = warmup.readinessOf(language)
+
         override suspend fun warmUp(language: Language) {
             warmup.warmUpOnce(language) {
-                warmup.stateOf(language).value =
+                warmup.publish(
+                    language,
                     if (isReadyFor(language)) {
                         AudioEngineState.Ready
                     } else {
                         AudioEngineState.Degraded("voz del sistema no disponible para ${language.isoCode}")
-                    }
+                    },
+                )
             }
         }
 

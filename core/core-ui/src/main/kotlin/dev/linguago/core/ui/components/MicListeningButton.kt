@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -36,6 +37,8 @@ import dev.linguago.core.ui.util.rememberAnimationsEnabled
  * teal con anillos concéntricos tan que pulsan mientras escucha (bucle de
  * 1200 ms; sin animaciones del sistema quedan estáticos, I8). Objetivo
  * táctil de 96dp con núcleo de 72dp ≥ 48dp (I8) y cue `TAP` al activar.
+ * Con [loading] el núcleo muestra un spinner compacto mientras el motor STT
+ * termina de cargar; el botón sigue pulsable para encolar la captura.
  */
 @Composable
 public fun MicListeningButton(
@@ -44,6 +47,7 @@ public fun MicListeningButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentDescription: String = "Grabar voz",
+    loading: Boolean = false,
 ) {
     val extended = linguaExtendedColors()
     val colors = MaterialTheme.colorScheme
@@ -102,12 +106,20 @@ public fun MicListeningButton(
                     .background(if (listening) colors.primaryContainer else colors.primary),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(LinguaIcons.MicRes),
-                contentDescription = null,
-                tint = if (listening) colors.onPrimaryContainer else colors.onPrimary,
-                modifier = Modifier.size(28.dp),
-            )
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    strokeWidth = 2.dp,
+                    color = if (listening) colors.onPrimaryContainer else colors.onPrimary,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(LinguaIcons.MicRes),
+                    contentDescription = null,
+                    tint = if (listening) colors.onPrimaryContainer else colors.onPrimary,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
         }
     }
 }

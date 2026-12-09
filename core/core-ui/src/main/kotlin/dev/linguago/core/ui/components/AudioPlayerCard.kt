@@ -17,11 +17,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -48,6 +52,11 @@ import dev.linguago.core.ui.theme.linguaExtendedColors
  * velocidades lentas solo aparecen si el llamador ofrece [onPlayAtSpeed]. No
  * hay barra de progreso ni seek: el contrato `TtsEngine.speak` sintetiza en
  * streaming, sin duración ni posición.
+ *
+ * [loading] indica que el motor de voz aún se está preparando: el botón
+ * muestra un spinner compacto y la pulsación se encola ([PendingPlay]) hasta
+ * que el motor quede listo; el resto de la pantalla nunca se bloquea. Cambiar
+ * de velocidad solo actualiza el multiplicador en memoria.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -58,12 +67,26 @@ public fun AudioPlayerCard(
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
     onPlayAtSpeed: ((Float) -> Unit)? = null,
+    loading: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val extended = linguaExtendedColors()
     val feedback = LocalInteractionFeedback.current
     var selectedSpeed by remember { mutableStateOf(AudioSpeed.NORMAL) }
+    val pendingPlay = remember { PendingPlay() }
     val background = colors.surfaceVariant
+    val playEnabled = enabled || loading
+    val play: () -> Unit = {
+        if (selectedSpeed == AudioSpeed.NORMAL || onPlayAtSpeed == null) {
+            onPlay()
+        } else {
+            onPlayAtSpeed(selectedSpeed.multiplier)
+        }
+    }
+    // Al quedar listo el motor, arranca la reproducción que quedó encolada.
+    LaunchedEffect(loading) {
+        if (pendingPlay.onReadinessChanged(ready = !loading)) play()
+    }
 
     Column(
         modifier =
@@ -84,25 +107,32 @@ public fun AudioPlayerCard(
                     Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(if (enabled) colors.primary else colors.outlineVariant),
+                        .background(if (playEnabled) colors.primary else colors.outlineVariant),
             ) {
                 IconButton(
                     onClick = {
                         feedback.play(FeedbackCue.TAP)
-                        if (selectedSpeed == AudioSpeed.NORMAL || onPlayAtSpeed == null) {
-                            onPlay()
-                        } else {
-                            onPlayAtSpeed(selectedSpeed.multiplier)
-                        }
+                        if (pendingPlay.request(ready = !loading)) play()
                     },
-                    enabled = enabled,
+                    enabled = playEnabled,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Icon(
-                        painter = painterResource(LinguaIcons.PlayRes),
-                        contentDescription = "Reproducir audio",
-                        tint = if (enabled) colors.onPrimary else colors.onSurfaceVariant,
-                    )
+                    if (loading) {
+                        CircularProgressIndicator(
+                            modifier =
+                                Modifier
+                                    .size(18.dp)
+                                    .semantics { contentDescription = "Preparando voz, se reproducirá al estar lista" },
+                            strokeWidth = 2.dp,
+                            color = if (playEnabled) colors.onPrimary else colors.onSurfaceVariant,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(LinguaIcons.PlayRes),
+                            contentDescription = "Reproducir audio",
+                            tint = if (playEnabled) colors.onPrimary else colors.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             Column(

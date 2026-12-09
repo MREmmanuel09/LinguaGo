@@ -79,6 +79,25 @@ class WarmupStateRegistryTest {
         assertFalse(registry.isReady(Language.FRENCH))
     }
 
+    @Test
+    fun `publish mantiene sincronizadas ambas vistas y reset vuelve a Idle`() {
+        val registry = WarmupStateRegistry()
+        assertEquals(EngineReadiness.Idle, registry.readinessOf(Language.ENGLISH).value)
+
+        registry.publish(Language.ENGLISH, AudioEngineState.Loading)
+        assertEquals(EngineReadiness.Loading, registry.readinessOf(Language.ENGLISH).value)
+
+        registry.publish(Language.ENGLISH, AudioEngineState.Ready)
+        assertEquals(EngineReadiness.Ready, registry.readinessOf(Language.ENGLISH).value)
+
+        registry.publish(Language.ENGLISH, AudioEngineState.Degraded("sin modelo"))
+        assertEquals(EngineReadiness.Error("sin modelo"), registry.readinessOf(Language.ENGLISH).value)
+
+        registry.reset(Language.ENGLISH)
+        assertEquals(AudioEngineState.Idle, registry.stateOf(Language.ENGLISH).value)
+        assertEquals(EngineReadiness.Idle, registry.readinessOf(Language.ENGLISH).value)
+    }
+
     private companion object {
         const val CONCURRENT_WARMUPS = 8
         const val SLOW_BLOCK_MILLIS = 50L
