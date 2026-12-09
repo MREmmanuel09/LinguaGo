@@ -126,7 +126,7 @@ tasks.register("fetchVoiceModels") {
                 val out = process.inputStream.bufferedReader().readText()
                 if (process.waitFor() != 0) {
                     println("tar no soportó el zip: $out")
-                    val unzip = ProcessBuilder("unzip", "-o", zip.name).directory(sttDir).start()
+                    val unzip = ProcessBuilder("unzip", "-o", zip.absolutePath).directory(sttDir).start()
                     if (unzip.waitFor() != 0) throw IllegalStateException("extract falló para $name")
                 }
             }
