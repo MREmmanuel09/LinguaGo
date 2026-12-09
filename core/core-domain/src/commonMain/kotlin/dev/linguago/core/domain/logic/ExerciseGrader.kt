@@ -149,7 +149,9 @@ public object ExerciseGrader {
         transcript: String,
     ): Boolean =
         when (exercise) {
-            is Exercise.SpeakRepeat -> normalize(transcript) == normalize(exercise.targetPhrase)
+            // Tolerante al STT (casi nativo no es exacto): similitud acotada
+            // en vez de igualdad de frase completa.
+            is Exercise.SpeakRepeat -> SpokenTextMatch.isCloseEnough(transcript, exercise.targetPhrase)
             else -> false
         }
 

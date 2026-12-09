@@ -57,6 +57,11 @@ Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
   huecos de cloze al 100%). Las lecciones barajan las opciones en cada intento
   (`withShuffledOptions`, remapeando `correctIndex`) y los `course.json` se
   regeneraron con posiciones equilibradas (~33% por posición).
+- **Repetición hablada tolerante al STT:** `SpeakRepeat` ya no exige igualdad
+  exacta de la frase normalizada; compara por similitud de caracteres
+  normalizados (sin diacríticos, puntuación ni espacios) con un presupuesto de
+  error acotado, así una pronunciación casi nativa no se marca como fallo por
+  una terminación o una vocal transcrita distinto.
 
 ## [3.5.4] - 2026-11-18
 
