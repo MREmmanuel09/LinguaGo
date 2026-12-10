@@ -74,19 +74,32 @@ public object LessonGlossary {
      */
     public fun fromCourse(course: Course): Map<String, List<String>> {
         val merged = LinkedHashMap<String, MutableList<String>>()
+
+        fun merge(
+            key: String,
+            value: String,
+        ) {
+            if (key.isEmpty() || value.isEmpty()) return
+            val existing = merged.getOrPut(key) { mutableListOf() }
+            if (existing.none { current -> current.equals(value, ignoreCase = true) }) existing += value
+        }
+
+        // 1) Contenido curado de todas las lecciones del curso.
         course.levels
             .flatMap { level -> level.units }
             .flatMap { unit -> unit.lessons }
             .forEach { lesson ->
-                fromLesson(lesson).forEach { (key, values) ->
-                    val existing = merged.getOrPut(key) { mutableListOf() }
-                    values.forEach { value ->
-                        if (existing.none { current -> current.equals(value, ignoreCase = true) }) {
-                            existing += value
-                        }
-                    }
-                }
+                fromLesson(lesson).forEach { (key, values) -> values.forEach { value -> merge(key, value) } }
             }
+        // 2) Relleno del glosario de respaldo (nunca pisa lo curado) con su
+        // reverso para traducciones de una sola palabra.
+        FallbackGlossary.entriesFor(course.toLanguage).forEach { (term, translations) ->
+            val key = normalize(term)
+            translations.forEach { translation ->
+                merge(key, translation)
+                if (translation.none { it.isWhitespace() }) merge(normalize(translation), term)
+            }
+        }
         return merged.mapValues { (_, values) -> values.toList() }
     }
 
@@ -110,6 +123,7 @@ public object LessonGlossary {
 
     private fun candidates(key: String): List<String> =
         buildList {
+            if (key.endsWith("'s") && key.length > 2) add(key.dropLast(2))
             if (key.endsWith("ies") && key.length > 3) add(key.dropLast(3) + "y")
             if (key.endsWith("es") && key.length > 2) add(key.dropLast(2))
             if (key.endsWith("s") && key.length > 1) add(key.dropLast(1))
@@ -121,10 +135,12 @@ public object LessonGlossary {
             if (key.endsWith("ing") && key.length > 3) {
                 val stem = key.dropLast(3)
                 add(stem)
+                add(stem + "e")
                 if (stem.length > 1 && stem.last() == stem[stem.length - 2]) {
                     add(stem.dropLast(1))
                 }
             }
+            if (key.endsWith("ier") && key.length > 3) add(key.dropLast(3) + "y")
             if (key.endsWith("ly") && key.length > 2) add(key.dropLast(2))
             if (key.endsWith("er") && key.length > 2) {
                 add(key.dropLast(2))

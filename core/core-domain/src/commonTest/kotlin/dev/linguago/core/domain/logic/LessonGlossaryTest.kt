@@ -135,6 +135,24 @@ public class LessonGlossaryTest {
     }
 
     @Test
+    public fun `el glosario del curso rellena con el respaldo curado`() {
+        val course =
+            Course(
+                id = CourseId("es-en"),
+                fromLanguage = Language.SPANISH,
+                toLanguage = Language.ENGLISH,
+                levels = emptyList(),
+            )
+
+        val glossary = LessonGlossary.fromCourse(course)
+
+        assertEquals(listOf("el", "la", "los", "las"), LessonGlossary.lookup(glossary, "the"))
+        assertEquals(listOf("es", "está"), LessonGlossary.lookup(glossary, "is"))
+        // También se indexa el reverso español→inglés.
+        assertEquals(listOf("the"), glossary["el"])
+    }
+
+    @Test
     public fun `normaliza mayusculas y puntuacion de borde`() {
         assertEquals("hello", LessonGlossary.normalize("  ¡Hello!  "))
         assertEquals("good morning", LessonGlossary.normalize("«Good   morning»"))

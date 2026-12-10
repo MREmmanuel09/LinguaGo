@@ -3127,3 +3127,44 @@ lección no conectaba con el hábito diario.
   y un modo sin bloqueo para nivelación.
 - La meta diaria es informativa: no hay ajuste configurable todavía; cuando lo
   haya, `RewardSheet` ya recibe el valor por parámetro.
+
+---
+
+## ADR-069: glosario de respaldo curado para el long-press
+
+- **Fecha:** 2026-12-10
+- **Estado:** Aceptada
+- **Se aplica en:** `core-domain` (`LessonGlossary`, `FallbackGlossary`) y la
+  lección (`LessonViewModel`).
+- **Relacionado con:** ADR-040 (glosario por lección), ADR-055.
+
+### Contexto
+
+El long-press de palabras solo respondía para las palabras curadas en la
+lección: medido sobre los bancos de tokens de es-en, apenas el 3 % de las
+apariciones tenía traducción. ADR-040 descartó «por ahora» un diccionario
+bilingüe embebido por licencia, tamaño y atribución.
+
+### Decisión
+
+1. **Glosario del curso.** `LessonGlossary.fromCourse` fusiona el glosario
+   curado de todas las lecciones del mismo curso antes de resolver una
+   palabra: la cobertura sube al 47 % sin inventar traducciones.
+2. **Respaldo curado a mano.** `FallbackGlossary` mantiene una lista acotada
+   de palabras funcionales y léxico frecuente por idioma meta (inglés→español
+   en la primera tanda), con su reverso para palabras sueltas. Se fusiona al
+   final: nunca pisa una entrada curada. No es un diccionario completo ni
+   código de terceros.
+3. **Más inflexiones.** Se reconocen posesivos (`friend's`), `-ing` con
+   `-e` (`writing→write`), `-ier→-y` (`friendlier→friendly`), `-ly`,
+   comparativos y superlativos.
+4. **Siempre responde.** Si aún no hay entrada, la burbuja muestra la palabra
+   y «Sin traducción en el glosario» en vez de no reaccionar.
+
+### Consecuencias
+
+- Cobertura medida sobre los tokens de los bancos de es-en: **95.7 %**.
+- El diccionario vive en `core-domain` como dato curado y revisable; las
+  lenguas meta restantes (pt/fr/ja) devuelven vacío hasta su tanda.
+- Si un día se integra un diccionario completo con licencia, este respaldo se
+  sustituye sin tocar la UI.
