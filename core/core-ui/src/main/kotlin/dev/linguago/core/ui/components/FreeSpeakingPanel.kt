@@ -234,65 +234,35 @@ private fun ReviewSection(
             color = colors.onSurfaceVariant,
         )
     }
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(LinguaTokens.RADIUS_CARD_DP.dp))
-                .border(2.dp, colors.outline, RoundedCornerShape(LinguaTokens.RADIUS_CARD_DP.dp))
-                .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = "Respuesta modelo",
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.onSurfaceVariant,
-        )
-        WordGlossaryText(
-            text = modelAnswer,
-            glossary = glossary,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurface,
-        )
-        TextButton(
-            onClick = {
-                feedbackPlayer.play(FeedbackCue.TAP)
-                onPlayModel()
-            },
-            enabled = audioAvailable,
-        ) {
-            Text(text = "Escuchar respuesta modelo")
-        }
-    }
     val missingKeyIdeas = feedback != null && feedback.coveredClusters < feedback.totalClusters
     val tooFewWords = feedback != null && minExpectedWords > 0 && feedback.tokenCount < minExpectedWords
+    // «Tu resultado» queda justo encima de la autoevaluación para no perder de
+    // vista las métricas mientras se marca cada criterio.
     if (feedback != null) {
         HeuristicBreakdown(feedback = feedback, detectedGrammarLabels = detectedGrammarLabels)
-        if (missingKeyIdeas || tooFewWords) {
-            Text(
-                text =
-                    if (missingKeyIdeas) {
-                        "Detectado por audio: faltan ideas clave (${feedback.coveredClusters}/${feedback.totalClusters})"
-                    } else {
-                        "Detectado por audio: faltan palabras (${feedback.tokenCount}/$minExpectedWords)"
-                    },
-                style = MaterialTheme.typography.labelLarge,
-                color = linguaExtendedColors().warningInk,
-            )
-        }
-        if (missingKeyIdeas || tooFewWords) {
-            PrimaryButton3D(
-                text = "Reintentar grabación",
-                onClick = onRestartRecording,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            TextButton(
-                onClick = onRestartRecording,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = "Reintentar grabación")
-            }
+    }
+    if (missingKeyIdeas || tooFewWords) {
+        Text(
+            text =
+                if (missingKeyIdeas) {
+                    "Sugerencia: menciona por qué vale la pena o pon un ejemplo para sumar otra idea clave."
+                } else {
+                    "Sugerencia: amplía tu respuesta con una razón más (mínimo $minExpectedWords palabras)."
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = linguaExtendedColors().warningInk,
+        )
+        PrimaryButton3D(
+            text = "Reintentar grabación",
+            onClick = onRestartRecording,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else if (feedback != null) {
+        TextButton(
+            onClick = onRestartRecording,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = "Reintentar grabación")
         }
     }
     if (criteria.isNotEmpty()) {
@@ -303,6 +273,70 @@ private fun ReviewSection(
             onRate = onRate,
             maxYes = if (missingKeyIdeas || tooFewWords) feedback.coveredClusters else criteria.size,
         )
+    }
+    CollapsibleModelAnswer(
+        modelAnswer = modelAnswer,
+        glossary = glossary,
+        audioAvailable = audioAvailable,
+        onPlayModel = onPlayModel,
+    )
+}
+
+/**
+ * Respuesta modelo plegada por defecto (ADR-071): el audio del modelo sigue
+ * accesible en la cabecera y el texto se despliega bajo demanda.
+ */
+@Composable
+private fun CollapsibleModelAnswer(
+    modelAnswer: String,
+    glossary: Map<String, List<String>>,
+    audioAvailable: Boolean,
+    onPlayModel: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val feedbackPlayer = LocalInteractionFeedback.current
+    val shape = RoundedCornerShape(LinguaTokens.RADIUS_CARD_DP.dp)
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .border(1.dp, colors.outlineVariant, shape)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = {
+                    feedbackPlayer.play(FeedbackCue.TAP)
+                    expanded = !expanded
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(text = if (expanded) "Ocultar respuesta modelo ▴" else "Ver respuesta modelo ▾")
+            }
+            TextButton(
+                onClick = {
+                    feedbackPlayer.play(FeedbackCue.TAP)
+                    onPlayModel()
+                },
+                enabled = audioAvailable,
+            ) {
+                Text(text = "Escuchar modelo")
+            }
+        }
+        if (expanded) {
+            WordGlossaryText(
+                text = modelAnswer,
+                glossary = glossary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurface,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
     }
 }
 

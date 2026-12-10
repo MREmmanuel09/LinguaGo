@@ -520,11 +520,18 @@ private fun ExerciseStage(
         }
         Spacer(Modifier.height(16.dp))
 
+        val exerciseScroll = rememberScrollState()
+        // Al aparecer el feedback inferior el área visible se encoge: desplaza
+        // el contenido para que la transcripción reconocida quede justo encima
+        // del sheet en vez de quedar tapada.
+        LaunchedEffect(uiState.feedback, uiState.recognized) {
+            if (uiState.feedback != null) exerciseScroll.animateScrollTo(exerciseScroll.maxValue)
+        }
         Column(
             modifier =
                 Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(exerciseScroll),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AnimatedContent(
