@@ -267,7 +267,7 @@ class LessonAnswerRulesTest {
         )
         // Sin ideas clave o con autoevaluación menor no hay aprobación.
         assertFalse(FreeSpeakingRules.isApproved(8, 0, 2.0f, 7))
-        assertFalse(FreeSpeakingRules.isApproved(8, 1, 1.5f, 7))
+        assertFalse(FreeSpeakingRules.isApproved(8, 1, 1f, 7))
     }
 
     @Test
@@ -280,14 +280,66 @@ class LessonAnswerRulesTest {
     }
 
     @Test
-    fun `detecta estructuras de gramatica b1`() {
-        assertTrue("Cláusula relativa" in FreeSpeakingAnalyzer.b1GrammarLabels("The series that I watched was great"))
-        assertTrue("Conector de causa" in FreeSpeakingAnalyzer.b1GrammarLabels("I liked it because it was fun"))
-        assertTrue("Conector de contraste" in FreeSpeakingAnalyzer.b1GrammarLabels("Although it was long, I finished it"))
+    fun `detecta estructuras de gramatica b1 reales`() {
+        val relativa = FreeSpeakingAnalyzer.b1GrammarLabels("The series that I watched was great")
+        assertTrue("Cláusula relativa" in relativa)
+        assertTrue("Pasado simple" in relativa)
+
+        val causa = FreeSpeakingAnalyzer.b1GrammarLabels("I liked it because it was fun")
+        assertTrue("Conector de causa (because)" in causa)
+        assertTrue("Opinión / preferencia" in causa)
+
+        assertTrue(
+            "Contraste (but / although)" in
+                FreeSpeakingAnalyzer.b1GrammarLabels("Although it was long, I finished it"),
+        )
         assertTrue("Tiempo compuesto" in FreeSpeakingAnalyzer.b1GrammarLabels("I have seen that film"))
         assertTrue("Modal" in FreeSpeakingAnalyzer.b1GrammarLabels("I would try again"))
         assertTrue("Recomendación" in FreeSpeakingAnalyzer.b1GrammarLabels("I would recommend this book"))
+        assertTrue("Hábito pasado (used to)" in FreeSpeakingAnalyzer.b1GrammarLabels("I used to go to concerts"))
         assertEquals(emptyList<String>(), FreeSpeakingAnalyzer.b1GrammarLabels(""))
+    }
+
+    @Test
+    fun `el past continuous solo se etiqueta si convive con pasado simple`() {
+        assertTrue(
+            "Past continuous vs past simple" in
+                FreeSpeakingAnalyzer.b1GrammarLabels("I was walking when I saw him"),
+        )
+
+        val onlyPast = FreeSpeakingAnalyzer.b1GrammarLabels("I walked home")
+        assertTrue("Pasado simple" in onlyPast)
+        assertFalse("Past continuous vs past simple" in onlyPast)
+    }
+
+    @Test
+    fun `una respuesta con ideas y causa detecta ambas`() {
+        val text = "I like so much the concerts because I really like Maroon 5 band it's my favorite"
+        val clusters = listOf(listOf("concert"), listOf("band"), listOf("favorite"))
+
+        assertEquals(3, FreeSpeakingAnalyzer.keyIdeasCovered(clusters, text))
+        assertTrue("Conector de causa (because)" in FreeSpeakingAnalyzer.b1GrammarLabels(text))
+        assertTrue("Opinión / preferencia" in FreeSpeakingAnalyzer.b1GrammarLabels(text))
+    }
+
+    @Test
+    fun `una idea de contexto pasado se reconoce por intencion`() {
+        val clusters = listOf(listOf("years ago"))
+        assertEquals(1, FreeSpeakingAnalyzer.keyIdeasCovered(clusters, "I went to a concert last year"))
+    }
+
+    @Test
+    fun `tres casi con seis palabras y una idea aprueban`() {
+        val score = FreeSpeakingRules.selfAssessmentScore(listOf(1, 1, 1))
+        assertEquals(1.5f, score, 0f)
+        assertTrue(
+            FreeSpeakingRules.isApproved(
+                detectedWords = 6,
+                matchedKeyIdeas = 1,
+                selfAssessmentScore = score,
+                minExpectedWords = 6,
+            ),
+        )
     }
 
     @Test

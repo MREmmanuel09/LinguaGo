@@ -455,7 +455,13 @@ class LessonViewModel
             if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
             _uiState.update {
                 it.copy(
-                    freeSpeaking = FreeSpeakingState(inputMode = it.freeSpeaking.inputMode),
+                    // Conserva lo escrito: «Editar respuesta» devuelve al campo
+                    // con el texto previo en vez de borrarlo.
+                    freeSpeaking =
+                        FreeSpeakingState(
+                            inputMode = it.freeSpeaking.inputMode,
+                            writtenText = it.freeSpeaking.writtenText,
+                        ),
                     feedback = null,
                     answerLocked = false,
                     submitting = false,
@@ -536,9 +542,9 @@ class LessonViewModel
                         totalKeyIdeas = breakdown.totalClusters,
                     )
                 ) {
-                    val missingIdeas = (breakdown.totalClusters - breakdown.coveredClusters).coerceAtLeast(0)
-                    if (missingIdeas > 0) {
-                        "¡Buen trabajo! Para subir de nivel intenta incluir también las $missingIdeas ideas clave que faltaron."
+                    val missing = FreeSpeakingAnalyzer.missingKeyIdeas(exercise.conceptClusters, transcript)
+                    if (missing.isNotEmpty()) {
+                        "¡Buen trabajo! Para subir de nivel intenta mencionar «${missing.first()}» también."
                     } else {
                         "¡Buen trabajo! Para subir de nivel marca «Sí» en más criterios de autoevaluación."
                     }

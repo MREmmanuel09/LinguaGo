@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -129,6 +131,7 @@ public fun FreeSpeakingPanel(
                     onPlayModel = onPlayModel,
                     onRestartRecording = onRestartRecording,
                     minExpectedWords = minExpectedWords,
+                    written = writtenMode,
                 )
             else ->
                 ReadySection(
@@ -207,6 +210,7 @@ private fun ReviewSection(
     onPlayModel: () -> Unit,
     onRestartRecording: () -> Unit,
     minExpectedWords: Int,
+    written: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val feedbackPlayer = LocalInteractionFeedback.current
@@ -220,7 +224,7 @@ private fun ReviewSection(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = "Lo que entendimos",
+            text = if (written) "Tu respuesta" else "Lo que entendimos",
             style = MaterialTheme.typography.labelLarge,
             color = colors.onSurfaceVariant,
         )
@@ -229,18 +233,20 @@ private fun ReviewSection(
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurface,
         )
-        Text(
-            text = "Duración: ${(durationMillis / 1000.0).roundToInt()} s",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        if (!written) {
+            Text(
+                text = "Duración: ${(durationMillis / 1000.0).roundToInt()} s",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
     val missingKeyIdeas = feedback != null && feedback.coveredClusters < feedback.totalClusters
     val tooFewWords = feedback != null && minExpectedWords > 0 && feedback.tokenCount < minExpectedWords
     // «Tu resultado» queda justo encima de la autoevaluación para no perder de
     // vista las métricas mientras se marca cada criterio.
     if (feedback != null) {
-        HeuristicBreakdown(feedback = feedback, detectedGrammarLabels = detectedGrammarLabels)
+        HeuristicBreakdown(feedback = feedback, detectedGrammarLabels = detectedGrammarLabels, written = written)
     }
     if (missingKeyIdeas || tooFewWords) {
         Text(
@@ -263,7 +269,7 @@ private fun ReviewSection(
             onClick = onRestartRecording,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(text = "Reintentar grabación")
+            Text(text = if (written) "Editar respuesta" else "Reintentar grabación")
         }
     }
     if (criteria.isNotEmpty()) {
@@ -273,6 +279,7 @@ private fun ReviewSection(
             enabled = enabled,
             onRate = onRate,
             maxYes = if (missingKeyIdeas || tooFewWords) feedback.coveredClusters else criteria.size,
+            written = written,
         )
     }
     CollapsibleModelAnswer(
@@ -355,6 +362,8 @@ private fun ReadySection(
     val colors = MaterialTheme.colorScheme
     val feedback = LocalInteractionFeedback.current
     if (writtenMode) {
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
         OutlinedTextField(
             value = writtenText,
             onValueChange = onWrittenTextChange,
@@ -364,7 +373,7 @@ private fun ReadySection(
             },
             minLines = 4,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
         )
         Text(
             text = "${wordCount(writtenText)} palabras",
@@ -582,6 +591,7 @@ private fun KeywordChip(term: String) {
 private fun HeuristicBreakdown(
     feedback: FreeSpeakingFeedback,
     detectedGrammarLabels: List<String>,
+    written: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -598,7 +608,7 @@ private fun HeuristicBreakdown(
             style = MaterialTheme.typography.titleMedium,
             color = colors.onSecondaryContainer,
         )
-        if (feedback.tokenCount == 0 || feedback.coveredClusters == 0) {
+        if (!written && (feedback.tokenCount == 0 || feedback.coveredClusters == 0)) {
             Text(
                 text = "No te hemos entendido. Inténtalo de nuevo leyendo la frase completa.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -612,7 +622,9 @@ private fun HeuristicBreakdown(
                 label = "Gramática detectada",
                 value = if (detectedGrammarLabels.isEmpty()) "Ninguna" else detectedGrammarLabels.joinToString(", "),
             )
-            BreakdownRow(label = "Ritmo", value = "${feedback.wpm.roundToInt()} palabras/min")
+            if (!written) {
+                BreakdownRow(label = "Ritmo", value = "${feedback.wpm.roundToInt()} palabras/min")
+            }
         }
     }
 }
@@ -651,6 +663,7 @@ private fun SelfAssessment(
     enabled: Boolean,
     onRate: (criterion: Int, level: Int) -> Unit,
     maxYes: Int,
+    written: Boolean,
 ) {
     val yesLevel = LEVEL_LABELS.lastIndex
     val yesCount = selfAssessment.values.count { level -> level == yesLevel }
@@ -663,7 +676,12 @@ private fun SelfAssessment(
         Text(
             text =
                 if (maxYes < criteria.size) {
-                    "Marca cómo te salió cada criterio. Según el audio, como máximo $maxYes puede(n) ser «Sí»."
+                    "Marca cómo te salió cada criterio. " +
+                        if (written) {
+                            "Según tu respuesta, como máximo $maxYes puede(n) ser «Sí»."
+                        } else {
+                            "Según el audio, como máximo $maxYes puede(n) ser «Sí»."
+                        }
                 } else {
                     "Marca cómo te salió cada criterio."
                 },

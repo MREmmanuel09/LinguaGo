@@ -148,28 +148,93 @@ public object FreeSpeakingAnalyzer {
     ): Int {
         val heard = tokens(text)
         if (heard.isEmpty()) return 0
-        return clusters.count { cluster -> cluster.any { term -> termCovered(term, heard) } }
+        return clusters.count { cluster -> isClusterCovered(cluster, heard) }
+    }
+
+    /** Primer término de cada idea clave no cubierta (para sugerencias). */
+    public fun missingKeyIdeas(
+        clusters: List<List<String>>,
+        text: String,
+    ): List<String> {
+        val heard = tokens(text)
+        return clusters
+            .filterNot { cluster -> isClusterCovered(cluster, heard) }
+            .mapNotNull { cluster -> cluster.firstOrNull() }
+    }
+
+    private fun isClusterCovered(
+        cluster: List<String>,
+        heard: List<String>,
+    ): Boolean =
+        cluster.any { term -> termCovered(term, heard) } ||
+            cluster.any { term -> intentCovered(term, heard) }
+
+    /**
+     * Coincidencia por intención: si el término del cluster pertenece a un
+     * grupo léxico B1, se acepta cuando el texto usa cualquier término de ese
+     * grupo (p. ej. «last year» cubre la idea de contexto pasado con «went»).
+     */
+    private fun intentCovered(
+        term: String,
+        heard: List<String>,
+    ): Boolean {
+        val termTokens = tokens(term)
+        if (termTokens.isEmpty()) return false
+        return INTENT_LEXICONS.any { lexicon ->
+            termTokens.any { token -> token in lexicon } &&
+                heard.any { word -> lexicon.any { key -> wordsMatch(key, word) } }
+        }
     }
 
     /**
-     * Etiquetas B1 reconocidas en [text]: cláusula relativa, conectores de
-     * causa/contraste, tiempo compuesto, modal, recomendación y opinión.
+     * Etiquetas gramaticales detectadas sobre el texto real: pasado simple,
+     * past continuous combinado, causa, hábito pasado, opinión/preferencia,
+     * contraste, relativa, tiempo compuesto, modal y recomendación.
      */
     public fun b1GrammarLabels(text: String): List<String> {
         val tokens = tokens(text)
         if (tokens.isEmpty()) return emptyList()
         val labels = mutableListOf<String>()
+        val pastSimple = hasSimplePast(tokens)
+        if (hasPastContinuous(tokens) && pastSimple) labels += "Past continuous vs past simple"
+        if (tokens.any { token -> token == "because" }) labels += "Conector de causa (because)"
+        if (pastSimple) labels += "Pasado simple"
+        if (tokens.zipWithNext().any { (first, second) -> first == "used" && second == "to" }) {
+            labels += "Hábito pasado (used to)"
+        }
+        if (hasOpinion(tokens)) labels += "Opinión / preferencia"
+        if (tokens.any { token -> token in CONTRAST_CONNECTORS }) labels += "Contraste (but / although)"
         if (tokens.any { token -> token in RELATIVE_MARKERS } || hasRelativeThat(tokens)) {
             labels += "Cláusula relativa"
         }
-        if (tokens.any { token -> token in CAUSE_CONNECTORS }) labels += "Conector de causa"
-        if (tokens.any { token -> token in CONTRAST_CONNECTORS }) labels += "Conector de contraste"
         if (hasCompoundTense(tokens)) labels += "Tiempo compuesto"
         if (tokens.any { token -> token in MODALS }) labels += "Modal"
         if (hasRecommendation(tokens)) labels += "Recomendación"
-        if (hasOpinionMarker(tokens)) labels += "Marcador de opinión"
         return labels.distinct()
     }
+
+    /** `was/were + -ing` real en el texto. */
+    private fun hasPastContinuous(tokens: List<String>): Boolean =
+        tokens.zipWithNext().any { (auxiliary, verb) ->
+            auxiliary in PAST_AUXILIARIES && verb.endsWith("ing")
+        }
+
+    /** Verbo en pasado simple que no sea el auxiliar de un `-ing`. */
+    private fun hasSimplePast(tokens: List<String>): Boolean =
+        tokens.indices.any { index ->
+            val word = tokens[index]
+            val isPast = word.endsWith("ed") || word in IRREGULAR_PASTS
+            val isContinuousAuxiliary =
+                word in PAST_AUXILIARIES && tokens.getOrNull(index + 1)?.endsWith("ing") == true
+            isPast && !isContinuousAuxiliary
+        }
+
+    private fun hasOpinion(tokens: List<String>): Boolean =
+        tokens.any { token -> token in PREFERENCE_WORDS } ||
+            tokens.zipWithNext().any { (first, second) ->
+                (first == "i" && second in OPINION_VERBS) ||
+                    (first == "in" && second == "my")
+            }
 
     private fun tokens(text: String): List<String> = DictationRules.normalize(text).split(' ').filter { token -> token.isNotEmpty() }
 
@@ -205,12 +270,6 @@ public object FreeSpeakingAnalyzer {
                 (verb.startsWith("recommend") || verb.startsWith("suggest"))
         }
 
-    private fun hasOpinionMarker(tokens: List<String>): Boolean =
-        tokens.zipWithNext().any { (first, second) ->
-            (first == "in" && second == "my") ||
-                (first == "i" && second in OPINION_VERBS)
-        }
-
     private const val FUZZY_MIN_LENGTH = 4
     private val RELATIVE_MARKERS = setOf("who", "which", "where")
     private val RELATIVE_FOLLOWERS =
@@ -235,11 +294,75 @@ public object FreeSpeakingAnalyzer {
             "could",
             "should",
         )
-    private val CAUSE_CONNECTORS = setOf("because", "since")
-    private val CONTRAST_CONNECTORS = setOf("although", "however", "while", "whereas", "but")
+    private val CONTRAST_CONNECTORS = setOf("although", "however", "while", "whereas", "but", "though")
     private val MODALS = setOf("would", "should", "could")
     private val RECOMMENDATION_MODALS = setOf("would", "should", "could")
     private val OPINION_VERBS = setOf("think", "believe", "prefer")
+    private val PREFERENCE_WORDS = setOf("like", "liked", "love", "loved", "hate", "prefer", "enjoy", "favorite", "favourite")
+    private val PAST_AUXILIARIES = setOf("was", "were")
+    private val IRREGULAR_PASTS =
+        setOf(
+            "was",
+            "were",
+            "went",
+            "saw",
+            "had",
+            "did",
+            "made",
+            "took",
+            "came",
+            "got",
+            "said",
+            "told",
+            "thought",
+            "knew",
+            "found",
+            "gave",
+            "left",
+            "felt",
+            "met",
+            "paid",
+            "read",
+            "heard",
+            "kept",
+            "began",
+            "bought",
+            "brought",
+            "caught",
+            "chose",
+            "drove",
+            "ate",
+            "fell",
+            "flew",
+            "forgot",
+            "grew",
+            "held",
+            "lost",
+            "rode",
+            "ran",
+            "sang",
+            "sat",
+            "slept",
+            "spoke",
+            "spent",
+            "stood",
+            "taught",
+            "woke",
+            "wore",
+            "won",
+            "wrote",
+        )
+
+    /** Grupos léxicos B1 para reconocer ideas clave por intención. */
+    private val INTENT_LEXICONS =
+        listOf(
+            // Contexto / hábito pasado.
+            setOf("used", "went", "was", "were", "before", "last", "years", "ago", "when", "never", "yesterday"),
+            // Evento / escena.
+            setOf("concert", "band", "music", "show", "stage", "song", "played", "sang", "crowd", "singer"),
+            // Reacción / opinión / sentimiento.
+            setOf("favorite", "favourite", "liked", "loved", "amazing", "unforgettable", "excited", "happy", "recommend", "because"),
+        )
     private val AUXILIARIES = setOf("have", "has", "had")
     private val IRREGULAR_PARTICIPLES =
         setOf(
@@ -290,8 +413,8 @@ public object FreeSpeakingAnalyzer {
  * realista según la respuesta modelo y aprobación con métricas + autoevaluación.
  */
 public object FreeSpeakingRules {
-    /** Autoevaluación mínima (1 Sí + 2 Casi, o 2 Sí) para aprobar. */
-    public const val MIN_SELF_ASSESSMENT: Float = 2.0f
+    /** Autoevaluación mínima (3 Casi, 1 Sí + 1 Casi, o 2 Sí) para aprobar. */
+    public const val MIN_SELF_ASSESSMENT: Float = 1.5f
 
     /** Palabras mínimas: 45 % de la respuesta modelo, entre 6 y 10. */
     public fun minExpectedWords(modelAnswer: String): Int {

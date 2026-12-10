@@ -431,6 +431,42 @@ class LessonViewModelTest {
     }
 
     @Test
+    fun `editar respuesta conserva el texto escrito`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(freeSpeaking("e1")), hearts = hearts, stt = stt)
+        viewModel.setFreeSpeakingInput(FreeSpeakingInput.Written)
+        viewModel.updateFreeSpeakingText("I changed my routine and slept a lot")
+        viewModel.submitWrittenFreeSpeaking()
+
+        viewModel.retryFreeSpeaking()
+
+        assertEquals("I changed my routine and slept a lot", viewModel.uiState.value.freeSpeaking.writtenText)
+        assertNull(viewModel.uiState.value.feedback)
+        assertFalse(viewModel.uiState.value.answerLocked)
+    }
+
+    @Test
+    fun `tres casi con metricas minimas aprueban sin perder corazon`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(freeSpeaking("e1")), hearts = hearts, stt = stt)
+        viewModel.setFreeSpeakingInput(FreeSpeakingInput.Written)
+        viewModel.updateFreeSpeakingText("I changed my routine and slept a lot")
+        viewModel.submitWrittenFreeSpeaking()
+        viewModel.rateFreeSpeaking(0, 1)
+        viewModel.rateFreeSpeaking(1, 1)
+        viewModel.rateFreeSpeaking(2, 1)
+
+        val before = viewModel.uiState.value.hearts
+        viewModel.submitFreeSpeaking()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.feedback?.isCorrect == true)
+        assertEquals(before, state.hearts)
+    }
+
+    @Test
     fun `salir antes conserva el repaso sin completar la leccion`() {
         val hearts = FakeHearts(initial = 5)
         val stt = FakeSttEngine()
