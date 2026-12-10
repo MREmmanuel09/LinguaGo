@@ -232,7 +232,8 @@ fun LessonScreen(
         ExitLessonConfirmDialog(
             onConfirm = {
                 exitConfirm = false
-                onExit()
+                // Conserva el repaso de lo practicado antes de salir.
+                viewModel.leaveEarly(onExit)
             },
             onDismiss = { exitConfirm = false },
         )
@@ -327,6 +328,7 @@ private fun LessonContent(
                 streakDays = uiState.streakDays,
                 dailyXp = uiState.dailyXp,
                 dailyXpGoal = uiState.dailyXpGoal,
+                dueReviewCount = uiState.dueReviews,
                 modifier = modifier,
             )
         uiState.showMistakeReview ->
@@ -1421,6 +1423,21 @@ private fun TypePanel(
                 )
             },
         )
+        if (imeVisible) {
+            // Fila compacta sobre el campo: repetir el audio sin cerrar el teclado.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onPlay, enabled = audioEnabled) {
+                    Text(text = "▶ Escuchar")
+                }
+                TextButton(onClick = { onPlayAtSpeed(0.75f) }, enabled = audioEnabled) {
+                    Text(text = "0.75x")
+                }
+            }
+        }
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,

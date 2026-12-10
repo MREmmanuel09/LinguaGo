@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -141,6 +142,9 @@ private fun SectionTitle(text: String) {
     )
 }
 
+/** Ejemplos cortos visibles por tarjeta de regla. */
+private const val MAX_EXAMPLES = 2
+
 /**
  * Tarjeta de regla de alto contraste (ADR-068): título + insignias de enfoque
  * gramatical, explicación legible y ejemplos numerados con la estructura en
@@ -197,8 +201,12 @@ private fun LessonBriefSectionCard(
                 ),
             color = colors.onSurface,
         )
-        section.examples.forEachIndexed { index, example ->
-            ExampleRow(index = index, example = example)
+        if (section.examples.isNotEmpty()) {
+            HorizontalDivider(color = colors.outlineVariant)
+            // Regla y ejemplo juntos: máximo dos ejemplos para escanear de un vistazo.
+            section.examples.take(MAX_EXAMPLES).forEachIndexed { index, example ->
+                ExampleRow(index = index, example = example)
+            }
         }
     }
 }

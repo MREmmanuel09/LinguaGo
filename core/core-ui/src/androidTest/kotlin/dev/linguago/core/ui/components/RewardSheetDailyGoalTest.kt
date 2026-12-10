@@ -37,6 +37,25 @@ class RewardSheetDailyGoalTest {
     }
 
     @Test
+    fun muestra_las_tarjetas_pendientes_de_repaso() {
+        compose.setContent {
+            LinguaTheme {
+                RewardSheet(
+                    xpEarned = 30,
+                    percentage = 100,
+                    passed = true,
+                    dailyXp = 20,
+                    dailyXpGoal = 50,
+                    dueReviewCount = 3,
+                    onContinue = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Tienes 3 tarjetas listas para repasar").assertIsDisplayed()
+    }
+
+    @Test
     fun sin_alcanzar_la_meta_no_hay_celebracion() {
         compose.setContent {
             LinguaTheme {

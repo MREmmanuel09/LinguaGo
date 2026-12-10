@@ -216,6 +216,8 @@ data class LessonUiState(
     val dailyXpGoal: Int = DEFAULT_DAILY_XP_GOAL,
     /** Días de racha activos al cerrar la lección. */
     val streakDays: Int = 0,
+    /** Tarjetas vencidas del curso al cerrar (puente al tab Repaso). */
+    val dueReviews: Int = 0,
     /** El micrófono queda silenciado hasta este epoch (ms); 0 = activo. */
     val voiceMutedUntilEpochMs: Long = 0L,
 ) {
@@ -1012,6 +1014,22 @@ class LessonViewModel
             }
         }
 
+        /**
+         * Salida anticipada (ADR-072): conserva el repaso espaciado de lo ya
+         * practicado si hubo aciertos, sin marcar la lección como completada
+         * ni otorgar el bono de cierre. [onLeft] se invoca al terminar.
+         */
+        fun leaveEarly(onLeft: () -> Unit) {
+            viewModelScope.launch {
+                if (_uiState.value.correctCount > 0) {
+                    session?.let { current ->
+                        reviewRepository.collectFromLesson(current.course, current.lesson)
+                    }
+                }
+                onLeft()
+            }
+        }
+
         /** Cierra la micro-clase y empieza (o retoma) los ejercicios. */
         fun beginLesson() {
             if (_uiState.value.brief == null) return
@@ -1627,31 +1645,35 @@ class LessonViewModel
                 // Una lección no aprobada no marca el nodo como completado ni
                 // desbloquea el siguiente: el camino se queda en progreso. Su XP
                 // tampoco se persiste (el resumen no lo anuncia).
-                var habit: Triple<Int, Int, Int>? = null
+                var habitStreak: Int? = null
+                var habitXp: Int? = null
+                var habitDue: Int? = null
                 if (passed) {
                     completeLessonUseCase(LessonId(lessonId), earnedXp, scorePercent)
                     session?.let { current ->
                         reviewRepository.collectFromLesson(current.course, current.lesson)
                     }
                     // Bucle de hábito con datos reales ya persistidos: racha
-                    // vigente y XP del día (incluye el earnedXp recién sumado).
-                    val streak = progressRepository.observeStreak().first().current
-                    val todayXp =
+                    // vigente, XP del día (incluye el earnedXp recién sumado) y
+                    // tarjetas vencidas para el puente al tab Repaso.
+                    habitStreak = progressRepository.observeStreak().first().current
+                    habitXp =
                         progressRepository
                             .observeDailyActivity()
                             .first()
                             .maxByOrNull { activity -> activity.epochDay }
                             ?.xpEarned ?: 0
-                    habit = Triple(streak, todayXp, DEFAULT_DAILY_XP_GOAL)
+                    habitDue = reviewRepository.observeDueCount(CourseId(courseId)).first()
                 }
                 _uiState.update {
                     it.copy(
                         finished = true,
                         passed = passed,
                         accuracy = accuracy,
-                        streakDays = habit?.first ?: it.streakDays,
-                        dailyXp = habit?.second ?: it.dailyXp,
-                        dailyXpGoal = habit?.third ?: it.dailyXpGoal,
+                        streakDays = habitStreak ?: it.streakDays,
+                        dailyXp = habitXp ?: it.dailyXp,
+                        dailyXpGoal = if (habitXp != null) DEFAULT_DAILY_XP_GOAL else it.dailyXpGoal,
+                        dueReviews = habitDue ?: it.dueReviews,
                         // Mismo valor que se acaba de persistir: el resumen y la
                         // racha/XP total no pueden discrepar (ADR-025).
                         earnedXp = earnedXp,

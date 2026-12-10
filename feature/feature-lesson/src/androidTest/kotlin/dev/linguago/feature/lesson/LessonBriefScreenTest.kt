@@ -53,8 +53,14 @@ class LessonBriefScreenTest {
 
         compose.onNodeWithText("Future forms").assertExists()
         compose.onNodeWithText("Question tags").assertExists()
+        // Regla y ejemplos viven en la misma tarjeta (pareados).
+        compose
+            .onNodeWithText("will, going to y presente continuo para planes; tags para confirmar.")
+            .assertExists()
         compose.onNodeWithText("Ejemplo 1").assertExists()
         compose.onNodeWithText("We're meeting on Saturday, aren't we?").assertExists()
+        compose.onNodeWithText("Ejemplo 2").assertExists()
+        compose.onNodeWithText("See you later.").assertExists()
         compose.onNodeWithText("Nos vemos luego.").assertExists()
         compose.onNodeWithText("Empezar lección").assertIsDisplayed()
     }

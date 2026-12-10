@@ -431,6 +431,31 @@ class LessonViewModelTest {
     }
 
     @Test
+    fun `salir antes conserva el repaso sin completar la leccion`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val review = FakeReviewRepository()
+        val complete = CompleteLessonFake()
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(speakRepeat("e1", "one")),
+                hearts = hearts,
+                stt = stt,
+                complete = complete,
+                review = review,
+            )
+        stt.transcript = "one"
+        viewModel.transcribeSpoken()
+
+        var left = false
+        viewModel.leaveEarly { left = true }
+
+        assertEquals(1, review.collectCalls)
+        assertEquals(0, complete.calls)
+        assertTrue(left)
+    }
+
+    @Test
     fun `completar todos los pares muestra el feedback verde`() {
         val hearts = FakeHearts(initial = 5)
         val stt = FakeSttEngine()
@@ -581,6 +606,7 @@ class LessonViewModelTest {
         complete: CompleteLessonFake = CompleteLessonFake(),
         progress: FakeProgressRepository = FakeProgressRepository(),
         tts: FakeTtsEngine = FakeTtsEngine(),
+        review: FakeReviewRepository = FakeReviewRepository(),
     ): LessonViewModel =
         LessonViewModel(
             savedStateHandle =
@@ -598,7 +624,7 @@ class LessonViewModelTest {
             consumeHeartUseCase = ConsumeHeartFake(hearts),
             ttsEngine = tts,
             sttEngine = stt,
-            reviewRepository = FakeReviewRepository(),
+            reviewRepository = review,
             progressRepository = progress,
         )
 
@@ -789,11 +815,16 @@ class LessonViewModelTest {
     }
 
     private class FakeReviewRepository : ReviewRepository {
+        var collectCalls: Int = 0
+
         override suspend fun collectFromLesson(
             course: Course,
             lesson: Lesson,
             now: Instant,
-        ): Result<Int> = Result.success(0)
+        ): Result<Int> {
+            collectCalls += 1
+            return Result.success(0)
+        }
 
         override fun observeDueCount(courseId: CourseId): Flow<Int> = MutableStateFlow(0)
 

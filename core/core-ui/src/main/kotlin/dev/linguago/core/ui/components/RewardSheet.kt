@@ -62,6 +62,7 @@ fun RewardSheet(
     streakDays: Int = 0,
     dailyXp: Int? = null,
     dailyXpGoal: Int = DEFAULT_DAILY_XP_GOAL,
+    dueReviewCount: Int = 0,
 ) {
     val animations = rememberAnimationsEnabled()
     val counter = remember { Animatable(0f) }
@@ -137,6 +138,10 @@ fun RewardSheet(
                     dailyXp = dailyXp,
                     dailyGoal = dailyXpGoal,
                 )
+                Spacer(Modifier.height(12.dp))
+            }
+            if (passed && dueReviewCount > 0) {
+                ReviewDuePill(count = dueReviewCount)
                 Spacer(Modifier.height(12.dp))
             }
             Text(
@@ -241,6 +246,24 @@ private fun DailyHabitBlock(
             )
         }
     }
+}
+
+/** Pill sutil que conecta el cierre con el hábito de repaso diario. */
+@Composable
+private fun ReviewDuePill(count: Int) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = if (count == 1) "Tienes 1 tarjeta lista para repasar" else "Tienes $count tarjetas listas para repasar",
+        style = MaterialTheme.typography.labelLarge,
+        color = colors.onSecondaryContainer,
+        textAlign = TextAlign.Center,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(colors.secondaryContainer)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
 }
 
 /** Estado ámbar de lección no aprobada: umbral mínimo para aprobar. */
