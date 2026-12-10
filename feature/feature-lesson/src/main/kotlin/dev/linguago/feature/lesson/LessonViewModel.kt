@@ -80,6 +80,15 @@ data class ExerciseFeedback(
     val softSuccess: String? = null,
 )
 
+/** Forma de responder la producción oral (ADR-071). */
+enum class FreeSpeakingInput {
+    /** Micrófono (Vosk). */
+    Voice,
+
+    /** Teclado: mismo analizador sobre el texto escrito. */
+    Written,
+}
+
 /**
  * Grabación y revisión de una respuesta oral libre (F2.5): energía RMS en
  * vivo, palabras clave detectadas, transcripción final, desglose heurístico
@@ -99,6 +108,8 @@ data class FreeSpeakingState(
     val writtenText: String = "",
     /** Epoch (ms) en que empezó la grabación; 0 si no hay toma activa. */
     val startedAtMillis: Long = 0L,
+    /** Forma de responder elegida por el usuario (Hablar/Escribir). */
+    val inputMode: FreeSpeakingInput = FreeSpeakingInput.Voice,
 )
 
 /**
@@ -211,6 +222,10 @@ data class LessonUiState(
     /** Voz silenciada temporalmente: se omite SpeakRepeat o se escribe la respuesta. */
     val voiceMuted: Boolean
         get() = System.currentTimeMillis() < voiceMutedUntilEpochMs
+
+    /** La producción oral se responde escribiendo (elección o voz silenciada). */
+    val freeSpeakingWritten: Boolean
+        get() = freeSpeaking.inputMode == FreeSpeakingInput.Written || voiceMuted
 
     /**
      * Hay una respuesta no vacía (grabada o escrita) y todos los criterios de
@@ -438,7 +453,7 @@ class LessonViewModel
             if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
             _uiState.update {
                 it.copy(
-                    freeSpeaking = FreeSpeakingState(),
+                    freeSpeaking = FreeSpeakingState(inputMode = it.freeSpeaking.inputMode),
                     feedback = null,
                     answerLocked = false,
                     submitting = false,
@@ -447,6 +462,12 @@ class LessonViewModel
                     xpAwardedForExercise = false,
                 )
             }
+        }
+
+        /** Cambia entre responder hablando o escribiendo (ADR-071). */
+        fun setFreeSpeakingInput(mode: FreeSpeakingInput) {
+            if (_uiState.value.feedback != null || _uiState.value.answerLocked) return
+            _uiState.update { it.copy(freeSpeaking = it.freeSpeaking.copy(inputMode = mode)) }
         }
 
         /** Texto de la respuesta escrita (modo sin micrófono). */
@@ -511,7 +532,6 @@ class LessonViewModel
                     FreeSpeakingRules.isPartialApproval(
                         matchedKeyIdeas = breakdown.coveredClusters,
                         totalKeyIdeas = breakdown.totalClusters,
-                        selfAssessmentScore = selfScore,
                     )
                 ) {
                     val missingIdeas = (breakdown.totalClusters - breakdown.coveredClusters).coerceAtLeast(0)
@@ -593,13 +613,25 @@ class LessonViewModel
             exercise: Exercise.FreeSpeakingPrompt,
             response: SpokenFreeResponse,
         ): FreeSpeakingFeedback {
-            val breakdown = evaluateFreeSpeaking(exercise, response)
+            val raw = evaluateFreeSpeaking(exercise, response)
+            // Calibración (ADR-071): ideas clave con tolerancia fonética y
+            // etiquetas B1 reconocidas por patrón, sin duplicar las del curso.
+            val breakdown =
+                raw.copy(
+                    coveredClusters =
+                        maxOf(
+                            raw.coveredClusters,
+                            FreeSpeakingAnalyzer.keyIdeasCovered(exercise.conceptClusters, response.transcript),
+                        ),
+                )
             _uiState.update {
                 it.copy(
                     freeSpeaking =
                         it.freeSpeaking.copy(
                             breakdown = breakdown,
-                            grammarLabels = grammarLabels(breakdown),
+                            grammarLabels =
+                                (grammarLabels(breakdown) + FreeSpeakingAnalyzer.b1GrammarLabels(response.transcript))
+                                    .distinct(),
                         ),
                 )
             }

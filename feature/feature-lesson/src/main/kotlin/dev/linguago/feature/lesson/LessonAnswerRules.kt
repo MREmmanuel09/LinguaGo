@@ -137,12 +137,161 @@ public object VoiceRepeatRules {
 }
 
 /**
+ * Analizador de producción oral con tolerancia a Vosk (ADR-071): ideas clave
+ * con coincidencia aproximada y etiquetas de gramática B1 reconocidas.
+ */
+public object FreeSpeakingAnalyzer {
+    /** Ideas clave cubiertas por [text] (cada cluster cuenta una vez). */
+    public fun keyIdeasCovered(
+        clusters: List<List<String>>,
+        text: String,
+    ): Int {
+        val heard = tokens(text)
+        if (heard.isEmpty()) return 0
+        return clusters.count { cluster -> cluster.any { term -> termCovered(term, heard) } }
+    }
+
+    /**
+     * Etiquetas B1 reconocidas en [text]: cláusula relativa, conectores de
+     * causa/contraste, tiempo compuesto, modal, recomendación y opinión.
+     */
+    public fun b1GrammarLabels(text: String): List<String> {
+        val tokens = tokens(text)
+        if (tokens.isEmpty()) return emptyList()
+        val labels = mutableListOf<String>()
+        if (tokens.any { token -> token in RELATIVE_MARKERS } || hasRelativeThat(tokens)) {
+            labels += "Cláusula relativa"
+        }
+        if (tokens.any { token -> token in CAUSE_CONNECTORS }) labels += "Conector de causa"
+        if (tokens.any { token -> token in CONTRAST_CONNECTORS }) labels += "Conector de contraste"
+        if (hasCompoundTense(tokens)) labels += "Tiempo compuesto"
+        if (tokens.any { token -> token in MODALS }) labels += "Modal"
+        if (hasRecommendation(tokens)) labels += "Recomendación"
+        if (hasOpinionMarker(tokens)) labels += "Marcador de opinión"
+        return labels.distinct()
+    }
+
+    private fun tokens(text: String): List<String> = DictationRules.normalize(text).split(' ').filter { token -> token.isNotEmpty() }
+
+    private fun termCovered(
+        term: String,
+        heard: List<String>,
+    ): Boolean {
+        val expected = tokens(term)
+        if (expected.isEmpty()) return false
+        return expected.all { word -> heard.any { candidate -> wordsMatch(word, candidate) } }
+    }
+
+    /** Igualdad o Levenshtein ≤ 1 cuando la palabra esperada tiene ≥ 4 letras. */
+    private fun wordsMatch(
+        expected: String,
+        heard: String,
+    ): Boolean =
+        expected == heard ||
+            (expected.length >= FUZZY_MIN_LENGTH && DictationRules.levenshtein(expected, heard) <= 1)
+
+    private fun hasRelativeThat(tokens: List<String>): Boolean =
+        tokens.zipWithNext().any { (word, next) -> word == "that" && next in RELATIVE_FOLLOWERS }
+
+    private fun hasCompoundTense(tokens: List<String>): Boolean =
+        tokens.zipWithNext().any { (auxiliary, participle) ->
+            auxiliary in AUXILIARIES &&
+                (participle.endsWith("ed") || participle in IRREGULAR_PARTICIPLES)
+        }
+
+    private fun hasRecommendation(tokens: List<String>): Boolean =
+        tokens.zipWithNext().any { (modal, verb) ->
+            modal in RECOMMENDATION_MODALS &&
+                (verb.startsWith("recommend") || verb.startsWith("suggest"))
+        }
+
+    private fun hasOpinionMarker(tokens: List<String>): Boolean =
+        tokens.zipWithNext().any { (first, second) ->
+            (first == "in" && second == "my") ||
+                (first == "i" && second in OPINION_VERBS)
+        }
+
+    private const val FUZZY_MIN_LENGTH = 4
+    private val RELATIVE_MARKERS = setOf("who", "which", "where")
+    private val RELATIVE_FOLLOWERS =
+        setOf(
+            "i",
+            "you",
+            "he",
+            "she",
+            "it",
+            "we",
+            "they",
+            "the",
+            "a",
+            "an",
+            "is",
+            "was",
+            "has",
+            "have",
+            "can",
+            "will",
+            "would",
+            "could",
+            "should",
+        )
+    private val CAUSE_CONNECTORS = setOf("because", "since")
+    private val CONTRAST_CONNECTORS = setOf("although", "however", "while", "whereas", "but")
+    private val MODALS = setOf("would", "should", "could")
+    private val RECOMMENDATION_MODALS = setOf("would", "should", "could")
+    private val OPINION_VERBS = setOf("think", "believe", "prefer")
+    private val AUXILIARIES = setOf("have", "has", "had")
+    private val IRREGULAR_PARTICIPLES =
+        setOf(
+            "seen",
+            "been",
+            "gone",
+            "done",
+            "made",
+            "taken",
+            "written",
+            "spoken",
+            "bought",
+            "got",
+            "gotten",
+            "given",
+            "found",
+            "left",
+            "kept",
+            "met",
+            "paid",
+            "read",
+            "said",
+            "told",
+            "thought",
+            "understood",
+            "won",
+            "lost",
+            "eaten",
+            "known",
+            "shown",
+            "chosen",
+            "driven",
+            "fallen",
+            "felt",
+            "heard",
+            "held",
+            "built",
+            "sent",
+            "spent",
+            "taught",
+            "caught",
+            "brought",
+        )
+}
+
+/**
  * Reglas de aprobación de la producción oral libre (F2.5): mínimo de palabras
  * realista según la respuesta modelo y aprobación con métricas + autoevaluación.
  */
 public object FreeSpeakingRules {
-    /** Autoevaluación mínima (1 Sí + 1 Casi, o 2 Sí) para aprobar. */
-    public const val MIN_SELF_ASSESSMENT: Float = 1.5f
+    /** Autoevaluación mínima (1 Sí + 2 Casi, o 2 Sí) para aprobar. */
+    public const val MIN_SELF_ASSESSMENT: Float = 2.0f
 
     /** Palabras mínimas: 45 % de la respuesta modelo, entre 6 y 10. */
     public fun minExpectedWords(modelAnswer: String): Int {
@@ -164,12 +313,11 @@ public object FreeSpeakingRules {
             matchedKeyIdeas >= 1 &&
             selfAssessmentScore >= MIN_SELF_ASSESSMENT
 
-    /** Aprobado parcial (ámbar): aún se puede subir de nivel. */
+    /** Aprobado parcial (ámbar): faltan ideas clave por cubrir. */
     public fun isPartialApproval(
         matchedKeyIdeas: Int,
         totalKeyIdeas: Int,
-        selfAssessmentScore: Float,
-    ): Boolean = selfAssessmentScore < 2f || matchedKeyIdeas < totalKeyIdeas
+    ): Boolean = matchedKeyIdeas < totalKeyIdeas
 
     /** El fallo solo se justifica con respuesta vacía, sin ideas o autoevaluación baja. */
     public fun isJustifiedFailure(

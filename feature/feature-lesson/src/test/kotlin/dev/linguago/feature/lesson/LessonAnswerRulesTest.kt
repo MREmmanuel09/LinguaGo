@@ -238,13 +238,13 @@ class LessonAnswerRulesTest {
     // --- Producción oral libre: aprobación calibrada ---
 
     @Test
-    fun `doce palabras con dos ideas y uno si mas un casi aprueban`() {
+    fun `doce palabras con dos ideas y uno si mas dos casi aprueban`() {
         val modelAnswer = "I've seen a series about a family that moves to a small town and the plot is really gripping"
         val minWords = FreeSpeakingRules.minExpectedWords(modelAnswer)
-        val selfScore = FreeSpeakingRules.selfAssessmentScore(listOf(2, 1))
+        val selfScore = FreeSpeakingRules.selfAssessmentScore(listOf(2, 1, 1))
 
         assertTrue(minWords <= 12)
-        assertEquals(1.5f, selfScore, 0f)
+        assertEquals(2.0f, selfScore, 0f)
         assertTrue(
             FreeSpeakingRules.isApproved(
                 detectedWords = 12,
@@ -253,6 +253,41 @@ class LessonAnswerRulesTest {
                 minExpectedWords = minWords,
             ),
         )
+    }
+
+    @Test
+    fun `ocho palabras una idea y uno si mas dos casi aprueban`() {
+        assertTrue(
+            FreeSpeakingRules.isApproved(
+                detectedWords = 8,
+                matchedKeyIdeas = 1,
+                selfAssessmentScore = FreeSpeakingRules.selfAssessmentScore(listOf(2, 1, 1)),
+                minExpectedWords = 7,
+            ),
+        )
+        // Sin ideas clave o con autoevaluación menor no hay aprobación.
+        assertFalse(FreeSpeakingRules.isApproved(8, 0, 2.0f, 7))
+        assertFalse(FreeSpeakingRules.isApproved(8, 1, 1.5f, 7))
+    }
+
+    @Test
+    fun `las ideas clave se detectan con tolerancia fonetica`() {
+        val clusters = listOf(listOf("outside the cinema"), listOf("a lot of people"))
+
+        assertEquals(1, FreeSpeakingAnalyzer.keyIdeasCovered(clusters, "we met outsside the cinemaa at seven"))
+        assertEquals(1, FreeSpeakingAnalyzer.keyIdeasCovered(clusters, "there were a lot of people"))
+        assertEquals(0, FreeSpeakingAnalyzer.keyIdeasCovered(clusters, "hello there"))
+    }
+
+    @Test
+    fun `detecta estructuras de gramatica b1`() {
+        assertTrue("Cláusula relativa" in FreeSpeakingAnalyzer.b1GrammarLabels("The series that I watched was great"))
+        assertTrue("Conector de causa" in FreeSpeakingAnalyzer.b1GrammarLabels("I liked it because it was fun"))
+        assertTrue("Conector de contraste" in FreeSpeakingAnalyzer.b1GrammarLabels("Although it was long, I finished it"))
+        assertTrue("Tiempo compuesto" in FreeSpeakingAnalyzer.b1GrammarLabels("I have seen that film"))
+        assertTrue("Modal" in FreeSpeakingAnalyzer.b1GrammarLabels("I would try again"))
+        assertTrue("Recomendación" in FreeSpeakingAnalyzer.b1GrammarLabels("I would recommend this book"))
+        assertEquals(emptyList<String>(), FreeSpeakingAnalyzer.b1GrammarLabels(""))
     }
 
     @Test

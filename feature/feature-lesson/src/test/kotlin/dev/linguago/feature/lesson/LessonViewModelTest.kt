@@ -407,6 +407,30 @@ class LessonViewModelTest {
     }
 
     @Test
+    fun `el modo escrito aprueba con metricas minimas`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(freeSpeaking("e1")), hearts = hearts, stt = stt)
+
+        viewModel.setFreeSpeakingInput(FreeSpeakingInput.Written)
+        assertEquals(FreeSpeakingInput.Written, viewModel.uiState.value.freeSpeaking.inputMode)
+
+        viewModel.updateFreeSpeakingText("I changed my routine and slept a lot")
+        viewModel.submitWrittenFreeSpeaking()
+        viewModel.rateFreeSpeaking(0, 2)
+        viewModel.rateFreeSpeaking(1, 1)
+        viewModel.rateFreeSpeaking(2, 1)
+
+        val heartsBefore = viewModel.uiState.value.hearts
+        viewModel.submitFreeSpeaking()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.feedback?.isCorrect == true)
+        assertEquals(heartsBefore, state.hearts)
+        assertNotNull(state.feedback?.softSuccess)
+    }
+
+    @Test
     fun `la revision no re-encola dos veces el mismo ejercicio`() {
         val hearts = FakeHearts(initial = 5)
         val stt = FakeSttEngine()

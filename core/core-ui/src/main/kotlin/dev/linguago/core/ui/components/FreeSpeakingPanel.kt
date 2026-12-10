@@ -79,8 +79,10 @@ public fun FreeSpeakingPanel(
     onPlayModel: () -> Unit,
     onSkip: () -> Unit,
     writtenMode: Boolean = false,
+    canSpeak: Boolean = true,
     writtenText: String = "",
     onWrittenTextChange: (String) -> Unit = {},
+    onWrittenModeChange: (Boolean) -> Unit = {},
     onSubmitWritten: () -> Unit = {},
     startedAtMillis: Long = 0L,
     modifier: Modifier = Modifier,
@@ -91,6 +93,12 @@ public fun FreeSpeakingPanel(
             text = "Producción oral",
             style = MaterialTheme.typography.titleLarge,
             color = colors.onBackground,
+        )
+        InputModeSelector(
+            writtenMode = writtenMode,
+            canSpeak = canSpeak,
+            enabled = enabled && !recording && transcript == null,
+            onChange = onWrittenModeChange,
         )
         DialoguePromptBubble(
             prompt = prompt,
@@ -312,20 +320,40 @@ private fun ReadySection(
     val colors = MaterialTheme.colorScheme
     val feedback = LocalInteractionFeedback.current
     if (writtenMode) {
-        Text(
-            text = "Micrófono silenciado: escribe tu respuesta en su lugar.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-        )
         OutlinedTextField(
             value = writtenText,
             onValueChange = onWrittenTextChange,
-            label = { Text(text = "Tu respuesta") },
+            label = { Text(text = "Tu respuesta escrita") },
+            placeholder = {
+                Text(text = "Escribe al menos 6 palabras: qué pasó, por qué y qué recomendarías…")
+            },
+            minLines = 4,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         )
+        Text(
+            text = "${wordCount(writtenText)} palabras",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            B1_CONNECTORS.forEach { connector ->
+                ConnectorChip(
+                    label = connector,
+                    enabled = enabled,
+                    onClick = {
+                        val current = writtenText.trim()
+                        onWrittenTextChange(if (current.isEmpty()) connector else "$current $connector")
+                    },
+                )
+            }
+        }
         PrimaryButton3D(
-            text = "Usar respuesta escrita",
+            text = "Comprobar",
             onClick = onSubmitWritten,
             enabled = enabled && writtenText.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
@@ -369,6 +397,106 @@ private fun ReadySection(
         Text(text = "No puedo hablar ahora")
     }
 }
+
+/**
+ * Selector segmentado Hablar | Escribir (ADR-071): elige la entrada de la
+ * producción oral; «Hablar» se deshabilita sin micrófono o con voz silenciada.
+ */
+@Composable
+private fun InputModeSelector(
+    writtenMode: Boolean,
+    canSpeak: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        InputModeOption(
+            label = "Hablar",
+            selected = !writtenMode,
+            enabled = enabled && canSpeak,
+            onClick = { onChange(false) },
+            modifier = Modifier.weight(1f),
+        )
+        InputModeOption(
+            label = "Escribir",
+            selected = writtenMode,
+            enabled = enabled,
+            onClick = { onChange(true) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun InputModeOption(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val feedback = LocalInteractionFeedback.current
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier =
+            modifier
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (selected) colors.primary else Color.Transparent)
+                .feedbackClickable(FeedbackCue.TAP, enabled = enabled, onClick = onClick)
+                .semantics {
+                    role = Role.RadioButton
+                    this.selected = selected
+                }.padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
+/** Chip de conector B1: inserta el arranque de frase en la respuesta escrita. */
+@Composable
+private fun ConnectorChip(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val feedback = LocalInteractionFeedback.current
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.onSecondaryContainer,
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(colors.secondaryContainer)
+                .feedbackClickable(FeedbackCue.TAP, enabled = enabled, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
+private fun wordCount(text: String): Int = text.trim().split(WHITESPACE).count { word -> word.isNotBlank() }
+
+private val WHITESPACE = Regex("\\s+")
+
+/** Arranques B1 sugeridos para la respuesta escrita (ADR-071). */
+private val B1_CONNECTORS =
+    listOf(
+        "In my opinion...",
+        "What I liked most...",
+        "I would recommend it because...",
+    )
 
 /**
  * Cronómetro de la toma larga (ADR-070): `mm:ss / 03:00` en tiempo real,

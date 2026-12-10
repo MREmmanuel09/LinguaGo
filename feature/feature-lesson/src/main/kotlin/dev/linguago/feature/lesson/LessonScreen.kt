@@ -182,7 +182,10 @@ fun LessonScreen(
     // modo escrito si la voz está silenciada).
     val onFreeSpeakRestart: () -> Unit = {
         viewModel.retryFreeSpeaking()
-        if (!uiState.voiceMuted) onFreeSpeakStart()
+        if (!uiState.voiceMuted && !uiState.freeSpeakingWritten) onFreeSpeakStart()
+    }
+    val onFreeSpeakModeChange: (Boolean) -> Unit = { written ->
+        viewModel.setFreeSpeakingInput(if (written) FreeSpeakingInput.Written else FreeSpeakingInput.Voice)
     }
 
     LessonContent(
@@ -207,6 +210,7 @@ fun LessonScreen(
         onFreeSpeakRestart = onFreeSpeakRestart,
         onFreeSpeakWrittenChange = viewModel::updateFreeSpeakingText,
         onFreeSpeakWrittenSubmit = viewModel::submitWrittenFreeSpeaking,
+        onFreeSpeakModeChange = onFreeSpeakModeChange,
         onFreeSpeakStop = viewModel::stopFreeSpeaking,
         onFreeSpeakRate = viewModel::rateFreeSpeaking,
         onSubmitFreeSpeaking = viewModel::submitFreeSpeaking,
@@ -281,6 +285,7 @@ private fun LessonContent(
     onFreeSpeakRestart: () -> Unit,
     onFreeSpeakWrittenChange: (String) -> Unit,
     onFreeSpeakWrittenSubmit: () -> Unit,
+    onFreeSpeakModeChange: (Boolean) -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onSubmitFreeSpeaking: () -> Unit,
@@ -365,6 +370,7 @@ private fun LessonContent(
                 onFreeSpeakRestart = onFreeSpeakRestart,
                 onFreeSpeakWrittenChange = onFreeSpeakWrittenChange,
                 onFreeSpeakWrittenSubmit = onFreeSpeakWrittenSubmit,
+                onFreeSpeakModeChange = onFreeSpeakModeChange,
                 onFreeSpeakStop = onFreeSpeakStop,
                 onFreeSpeakRate = onFreeSpeakRate,
                 onSubmitFreeSpeaking = onSubmitFreeSpeaking,
@@ -405,6 +411,7 @@ private fun ExerciseStage(
     onFreeSpeakRestart: () -> Unit,
     onFreeSpeakWrittenChange: (String) -> Unit,
     onFreeSpeakWrittenSubmit: () -> Unit,
+    onFreeSpeakModeChange: (Boolean) -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onSubmitFreeSpeaking: () -> Unit,
@@ -567,6 +574,7 @@ private fun ExerciseStage(
                         onFreeSpeakRestart = onFreeSpeakRestart,
                         onFreeSpeakWrittenChange = onFreeSpeakWrittenChange,
                         onFreeSpeakWrittenSubmit = onFreeSpeakWrittenSubmit,
+                        onFreeSpeakModeChange = onFreeSpeakModeChange,
                         onFreeSpeakStop = onFreeSpeakStop,
                         onFreeSpeakRate = onFreeSpeakRate,
                         onFreeSpeakSkip = onFreeSpeakSkip,
@@ -647,6 +655,7 @@ private fun Renderer(
     onFreeSpeakRestart: () -> Unit,
     onFreeSpeakWrittenChange: (String) -> Unit,
     onFreeSpeakWrittenSubmit: () -> Unit,
+    onFreeSpeakModeChange: (Boolean) -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onFreeSpeakSkip: () -> Unit,
@@ -867,9 +876,11 @@ private fun Renderer(
                 onRestartRecording = onFreeSpeakRestart,
                 onStop = onFreeSpeakStop,
                 minExpectedWords = FreeSpeakingRules.minExpectedWords(exercise.modelAnswer),
-                writtenMode = uiState.voiceMuted,
+                writtenMode = uiState.freeSpeakingWritten,
+                canSpeak = uiState.speechAvailable && !uiState.voiceMuted,
                 writtenText = uiState.freeSpeaking.writtenText,
                 onWrittenTextChange = onFreeSpeakWrittenChange,
+                onWrittenModeChange = onFreeSpeakModeChange,
                 onSubmitWritten = onFreeSpeakWrittenSubmit,
                 startedAtMillis = uiState.freeSpeaking.startedAtMillis,
                 onRate = onFreeSpeakRate,
@@ -1768,6 +1779,7 @@ private fun LessonScreenPreview() {
             onFreeSpeakRestart = {},
             onFreeSpeakWrittenChange = {},
             onFreeSpeakWrittenSubmit = {},
+            onFreeSpeakModeChange = {},
             onFreeSpeakStop = {},
             onFreeSpeakRate = { _, _ -> },
             onSubmitFreeSpeaking = {},
