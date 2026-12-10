@@ -18,6 +18,7 @@ import dev.linguago.core.domain.model.UnitId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Glosario de lección para el long-press de palabras (ADR-040). */
 public class LessonGlossaryTest {
@@ -150,6 +151,25 @@ public class LessonGlossaryTest {
         assertEquals(listOf("es", "está"), LessonGlossary.lookup(glossary, "is"))
         // También se indexa el reverso español→inglés.
         assertEquals(listOf("the"), glossary["el"])
+    }
+
+    @Test
+    public fun `resuelve enunciados en espanol con formas conjugadas`() {
+        val course =
+            Course(
+                id = CourseId("es-en"),
+                fromLanguage = Language.SPANISH,
+                toLanguage = Language.ENGLISH,
+                levels = emptyList(),
+            )
+        val glossary = LessonGlossary.fromCourse(course)
+
+        assertEquals(listOf("go"), LessonGlossary.lookup(glossary, "voy"))
+        assertEquals(listOf("rare"), LessonGlossary.lookup(glossary, "rara"))
+        assertEquals(listOf("used to"), LessonGlossary.lookup(glossary, "solía"))
+        assertTrue("concert" in LessonGlossary.lookup(glossary, "conciertos").orEmpty())
+        // Normalización de género/número: bandas → banda.
+        assertEquals(listOf("band"), LessonGlossary.lookup(glossary, "bandas"))
     }
 
     @Test

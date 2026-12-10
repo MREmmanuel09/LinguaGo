@@ -20,6 +20,50 @@ public object FallbackGlossary {
             else -> emptyMap()
         }
 
+    /**
+     * Formas españolas extra para el índice inverso (conjugaciones, género y
+     * locuciones) → términos en inglés. Complementa el reverso literal de
+     * [entriesFor] para que el long-press responda en enunciados en español.
+     */
+    public fun spanishFormsFor(language: Language): Map<String, List<String>> =
+        when (language) {
+            Language.ENGLISH -> SPANISH_FORMS
+            else -> emptyMap()
+        }
+
+    /** Conjugaciones y locuciones frecuentes español → inglés (ADR-073). */
+    private val SPANISH_FORMS: Map<String, List<String>> =
+        mapOf(
+            "voy" to listOf("go"),
+            "vas" to listOf("go"),
+            "va" to listOf("go"),
+            "vamos" to listOf("go"),
+            "fui" to listOf("went"),
+            "iba" to listOf("went", "used to go"),
+            "solía" to listOf("used to"),
+            "solia" to listOf("used to"),
+            "rara" to listOf("rare"),
+            "raro" to listOf("rare"),
+            "raras" to listOf("rare"),
+            "raros" to listOf("rare"),
+            "rara vez" to listOf("rarely"),
+            "estábamos" to listOf("we were"),
+            "estabamos" to listOf("we were"),
+            "empezó" to listOf("started"),
+            "empezo" to listOf("started"),
+            "empezaba" to listOf("was starting"),
+            "esperando" to listOf("waiting"),
+            "esperaba" to listOf("was waiting"),
+            "banda" to listOf("band"),
+            "concierto" to listOf("concert"),
+            "conciertos" to listOf("concert", "concerts"),
+            "puerta" to listOf("door"),
+            "puertas" to listOf("doors"),
+            "abrieron" to listOf("opened"),
+            "abrió" to listOf("opened"),
+            "abrio" to listOf("opened"),
+        )
+
     private val ENGLISH: Map<String, List<String>> =
         mapOf(
             // Determinantes, pronombres y preposiciones.

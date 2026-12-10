@@ -100,6 +100,10 @@ public object LessonGlossary {
                 if (translation.none { it.isWhitespace() }) merge(normalize(translation), term)
             }
         }
+        // Formas españolas conjugadas y locuciones para el sentido inverso.
+        FallbackGlossary.spanishFormsFor(course.toLanguage).forEach { (spanish, englishTerms) ->
+            englishTerms.forEach { english -> merge(normalize(spanish), english) }
+        }
         return merged.mapValues { (_, values) -> values.toList() }
     }
 
@@ -118,8 +122,42 @@ public object LessonGlossary {
         for (candidate in candidates(key)) {
             glossary[candidate]?.let { return it }
         }
+        // Español: tolera tildes y terminaciones de género/número.
+        for (candidate in spanishCandidates(key)) {
+            glossary[candidate]?.let { return it }
+        }
         return null
     }
+
+    /**
+     * Variantes del español para el índice inverso: sin tildes y con la
+     * terminación de género/número reducida a `-o` (rara → raro, raras → raro).
+     */
+    private fun spanishCandidates(key: String): List<String> =
+        buildList {
+            val folded = foldAccents(key)
+            if (folded != key) add(folded)
+            when {
+                key.endsWith("as") && key.length > 2 -> add(key.dropLast(2) + "o")
+                key.endsWith("os") && key.length > 2 -> add(key.dropLast(2) + "o")
+                key.endsWith("a") && key.length > 1 -> add(key.dropLast(1) + "o")
+                key.endsWith("s") && key.length > 1 -> add(key.dropLast(1))
+            }
+        }
+
+    /** Quita tildes/variantes del español conservando la ñ. */
+    private fun foldAccents(text: String): String =
+        text
+            .map { char ->
+                when (char) {
+                    'á', 'à' -> 'a'
+                    'é', 'è' -> 'e'
+                    'í', 'ì' -> 'i'
+                    'ó', 'ò' -> 'o'
+                    'ú', 'ù', 'ü' -> 'u'
+                    else -> char
+                }
+            }.joinToString("")
 
     private fun candidates(key: String): List<String> =
         buildList {

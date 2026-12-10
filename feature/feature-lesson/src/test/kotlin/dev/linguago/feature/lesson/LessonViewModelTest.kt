@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -585,28 +586,34 @@ class LessonViewModelTest {
     }
 
     @Test
-    fun `completar todos los pares muestra el feedback verde`() {
-        val hearts = FakeHearts(initial = 5)
-        val stt = FakeSttEngine()
-        val viewModel =
-            viewModel(
-                lesson = lessonWith(matchPairs("m1", listOf("a" to "1", "b" to "2", "c" to "3"))),
-                hearts = hearts,
-                stt = stt,
-            )
+    fun `completar todos los pares muestra el feedback verde tras la pausa`() =
+        runTest(dispatcher) {
+            val hearts = FakeHearts(initial = 5)
+            val stt = FakeSttEngine()
+            val viewModel =
+                viewModel(
+                    lesson = lessonWith(matchPairs("m1", listOf("a" to "1", "b" to "2", "c" to "3"))),
+                    hearts = hearts,
+                    stt = stt,
+                )
 
-        viewModel.selectLeft(0)
-        viewModel.selectRight(0)
-        viewModel.selectLeft(1)
-        viewModel.selectRight(1)
-        viewModel.selectLeft(2)
-        viewModel.selectRight(2)
+            viewModel.selectLeft(0)
+            viewModel.selectRight(0)
+            viewModel.selectLeft(1)
+            viewModel.selectRight(1)
+            viewModel.selectLeft(2)
+            viewModel.selectRight(2)
 
-        val state = viewModel.uiState.value
-        assertEquals(3, state.matched.size)
-        assertNotNull(state.feedback)
-        assertTrue(state.feedback?.isCorrect == true)
-    }
+            // Los tres pares quedan en verde antes del sheet.
+            assertEquals(3, viewModel.uiState.value.matched.size)
+            assertNull(viewModel.uiState.value.feedback)
+
+            advanceTimeBy(400)
+
+            val state = viewModel.uiState.value
+            assertNotNull(state.feedback)
+            assertTrue(state.feedback?.isCorrect == true)
+        }
 
     @Test
     fun `la revision no re-encola dos veces el mismo ejercicio`() {

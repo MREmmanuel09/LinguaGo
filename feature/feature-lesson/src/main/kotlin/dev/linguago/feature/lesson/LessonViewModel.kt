@@ -801,7 +801,14 @@ class LessonViewModel
                         wrongPair = null,
                     )
                 }
-                if (_uiState.value.matched.size >= matchedPairCount()) submitMatchedPairs()
+                if (_uiState.value.matched.size >= matchedPairCount()) {
+                    // Pausa breve para ver cerrarse el último par en verde con
+                    // su check antes de abrir el sheet de ¡Correcto!.
+                    viewModelScope.launch {
+                        delay(CLOSE_MATCH_DELAY_MILLIS)
+                        submitMatchedPairs()
+                    }
+                }
                 return
             }
             _uiState.update {
@@ -1774,5 +1781,6 @@ class LessonViewModel
             private const val MAX_SELF_ASSESSMENT_LEVEL = 2
             private const val MISMATCH_FLASH_MILLIS = 350L
             private const val VOICE_MUTE_MILLIS = 15 * 60_000L
+            private const val CLOSE_MATCH_DELAY_MILLIS = 350L
         }
     }
