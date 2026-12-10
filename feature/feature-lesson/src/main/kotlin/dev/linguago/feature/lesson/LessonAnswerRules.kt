@@ -149,6 +149,30 @@ internal object LessonAnswerRules {
         }
 
     /**
+     * Nivel máximo de autoevaluación permitido según lo detectado por el STT:
+     * si faltan ideas clave o palabras mínimas, no se pueden marcar más «Sí»
+     * que ideas clave cubiertas (los criterios extra bajan como mucho a
+     * «Casi»). Con métricas suficientes no se limita nada.
+     */
+    fun cappedSelfAssessmentLevel(
+        requested: Int,
+        matchedKeyIdeas: Int,
+        totalKeyIdeas: Int,
+        detectedWords: Int,
+        minExpectedWords: Int,
+        selfAssessment: Map<Int, Int>,
+        maxLevel: Int = 2,
+    ): Int {
+        if (requested < maxLevel) return requested
+        val missingIdeas = matchedKeyIdeas < totalKeyIdeas
+        val fewWords = detectedWords < minExpectedWords
+        if (!missingIdeas && !fewWords) return requested
+        val allowedYes = matchedKeyIdeas.coerceAtLeast(0)
+        val yesCount = selfAssessment.values.count { level -> level >= maxLevel }
+        return if (yesCount >= allowedYes) (maxLevel - 1).coerceAtLeast(0) else requested
+    }
+
+    /**
      * Nota de la lección excluyendo los ejercicios omitidos (B-02): saltar voz
      * no reduce el porcentaje ni infla el denominador.
      */

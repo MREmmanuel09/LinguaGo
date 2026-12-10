@@ -144,12 +144,99 @@ class LessonViewModelTest {
         assertEquals(1, state.heartRecoveredPulse)
     }
 
+    @Test
+    fun `con errores la revision de mistakes es obligatoria`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(speakRepeat("e1", "good morning")), hearts = hearts, stt = stt)
+        stt.transcript = "good"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.showMistakeReview)
+        assertFalse(state.finished)
+
+        // La X de salida cancela, no cierra con resultados.
+        viewModel.cancelMistakeReview()
+        assertTrue(viewModel.uiState.value.lessonCancelled)
+        assertFalse(viewModel.uiState.value.finished)
+    }
+
+    @Test
+    fun `una leccion por debajo del setenta por ciento no se completa`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val complete = CompleteLessonFake()
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(speakRepeat("e1", "one"), speakRepeat("e2", "two")),
+                hearts = hearts,
+                stt = stt,
+                complete = complete,
+            )
+
+        // e1 falla los dos intentos.
+        stt.transcript = "zzz"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+        // e2 se acierta.
+        stt.transcript = "two"
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+        assertTrue(viewModel.uiState.value.showMistakeReview)
+
+        // La corrección de e1 vuelve a fallar: 1/2 puntos = 50 %.
+        viewModel.retryMistakes()
+        stt.transcript = "zzz"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.finished)
+        assertFalse(state.passed)
+        assertEquals(0, complete.calls)
+    }
+
+    @Test
+    fun `una leccion aprobada si se completa`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val complete = CompleteLessonFake()
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(speakRepeat("e1", "one"), speakRepeat("e2", "two")),
+                hearts = hearts,
+                stt = stt,
+                complete = complete,
+            )
+
+        stt.transcript = "one"
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+        stt.transcript = "two"
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.finished)
+        assertTrue(state.passed)
+        assertEquals(1, complete.calls)
+    }
+
     private fun twoVoiceLesson(): Lesson = lessonWith(speakRepeat("e1", "the cat is here"), speakRepeat("e2", "good morning"))
 
     private fun viewModel(
         lesson: Lesson,
         hearts: FakeHearts,
         stt: FakeSttEngine,
+        complete: CompleteLessonFake = CompleteLessonFake(),
     ): LessonViewModel =
         LessonViewModel(
             savedStateHandle =
@@ -161,7 +248,7 @@ class LessonViewModelTest {
                 ),
             startLessonUseCase = StartLessonFake(LessonSession(course = course(), lesson = lesson)),
             registerAnswerUseCase = RegisterAnswerFake(hearts),
-            completeLessonUseCase = CompleteLessonFake(),
+            completeLessonUseCase = complete,
             observeHeartsUseCase = ObserveHeartsFake(hearts),
             recoverHeartUseCase = RecoverHeartFake(hearts),
             ttsEngine = FakeTtsEngine(),
@@ -232,11 +319,16 @@ class LessonViewModelTest {
     }
 
     private class CompleteLessonFake : CompleteLessonUseCase {
+        var calls: Int = 0
+
         override suspend fun invoke(
             lessonId: LessonId,
             xp: Int,
             scorePercent: Int,
-        ): Result<Unit> = Result.success(Unit)
+        ): Result<Unit> {
+            calls += 1
+            return Result.success(Unit)
+        }
     }
 
     private class ObserveHeartsFake(

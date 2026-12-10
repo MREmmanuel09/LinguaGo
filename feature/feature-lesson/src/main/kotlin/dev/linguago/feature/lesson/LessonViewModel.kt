@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 /** Feedback de la respuesta evaluada, visible hasta que el usuario avanza. */
 data class ExerciseFeedback(
@@ -160,6 +161,12 @@ data class LessonUiState(
     val mistakes: List<Exercise> = emptyList(),
     val showMistakeReview: Boolean = false,
     val correctingMistakes: Boolean = false,
+    /** Errores de la ronda inicial corregidos en la revisión (0.5 puntos cada uno). */
+    val mistakesCorrected: Int = 0,
+    /** Precisión final ponderada de la sesión (0..1). */
+    val accuracy: Float = 0f,
+    /** `true` si la precisión alcanza el mínimo para marcar la lección. */
+    val passed: Boolean = true,
     // Cloze (ClozeDragDrop, F2.3): hueco id → opción colocada.
     val clozeFilled: Map<String, String> = emptyMap(),
     // Producción oral libre (FreeSpeakingPrompt, F2.5).
@@ -214,6 +221,7 @@ class LessonViewModel
         private var speechJob: Job? = null
         private var freeSpeakingStartedAt = 0L
         private val gradedExercises = mutableSetOf<String>()
+        private val correctedMistakes = mutableSetOf<String>()
         private var finishing = false
 
         init {
@@ -341,13 +349,32 @@ class LessonViewModel
             if (criterion !in exercise.selfAssessmentCriteria.indices || level !in 0..MAX_SELF_ASSESSMENT_LEVEL) return
             if (_uiState.value.feedback != null || _uiState.value.answerLocked) return
             _uiState.update { state ->
+                val breakdown = state.freeSpeaking.breakdown
+                val capped =
+                    LessonAnswerRules.cappedSelfAssessmentLevel(
+                        requested = level,
+                        matchedKeyIdeas = breakdown?.coveredClusters ?: 0,
+                        totalKeyIdeas = breakdown?.totalClusters ?: 0,
+                        detectedWords = breakdown?.tokenCount ?: 0,
+                        minExpectedWords = exercise.minTokens,
+                        selfAssessment = state.freeSpeaking.selfAssessment,
+                        maxLevel = MAX_SELF_ASSESSMENT_LEVEL,
+                    )
                 state.copy(
                     freeSpeaking =
                         state.freeSpeaking.copy(
-                            selfAssessment = state.freeSpeaking.selfAssessment + (criterion to level),
+                            selfAssessment = state.freeSpeaking.selfAssessment + (criterion to capped),
                         ),
                 )
             }
+        }
+
+        /** Prepara una nueva grabación oral conservando el ejercicio actual. */
+        fun restartFreeSpeaking() {
+            val state = _uiState.value
+            if (state.feedback != null || state.answerLocked) return
+            if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
+            _uiState.update { it.copy(freeSpeaking = FreeSpeakingState()) }
         }
 
         /** Evalúa la respuesta oral (autoevaluación incluida) y la envía (F2.5). */
@@ -680,6 +707,7 @@ class LessonViewModel
                     retryCount = 0,
                     heartConsumedForExercise = false,
                     xpAwardedForExercise = false,
+                    mistakesCorrected = 0,
                     listening = false,
                     recognized = null,
                     availableTokens = emptyList(),
@@ -696,9 +724,18 @@ class LessonViewModel
             prepareExercise(0)
         }
 
-        /** Cierra la corrección y muestra la tabla final sin repetir (ADR-036). */
-        fun dismissMistakeReview() {
-            finishLesson()
+        /**
+         * La X de la revisión de errores cancela la lección: la corrección es
+         * obligatoria para completarla y no se guarda el XP.
+         */
+        fun cancelMistakeReview() {
+            if (_uiState.value.mistakes.isEmpty()) return
+            _uiState.update {
+                it.copy(
+                    showMistakeReview = false,
+                    lessonCancelled = true,
+                )
+            }
         }
 
         /**
@@ -777,6 +814,7 @@ class LessonViewModel
                     allExercises.firstOrNull { exercise -> exercise.id.value == id }
                 }
             val restoredCorrecting = savedStateHandle.get<Boolean>(LESSON_CORRECTING_KEY) ?: false
+            val restoredCorrected = savedStateHandle.get<Int>(LESSON_CORRECTED_KEY) ?: 0
             val exercises =
                 if (restoredCorrecting && restoredMistakes.isNotEmpty()) {
                     restoredMistakes
@@ -822,6 +860,7 @@ class LessonViewModel
                     mistakes = restoredMistakes,
                     showMistakeReview = false,
                     correctingMistakes = restoredCorrecting && restoredMistakes.isNotEmpty(),
+                    mistakesCorrected = restoredCorrected,
                     audioAvailable = ttsEngine.isReadyFor(language),
                     speechAvailable = sttEngine.isReadyFor(language),
                 )
@@ -872,6 +911,7 @@ class LessonViewModel
                 ArrayList(state.mistakes.map { exercise -> exercise.id.value })
             savedStateHandle[LESSON_GRADED_IDS_KEY] = ArrayList(gradedExercises)
             savedStateHandle[LESSON_CORRECTING_KEY] = state.correctingMistakes
+            savedStateHandle[LESSON_CORRECTED_KEY] = state.mistakesCorrected
         }
 
         private fun clearPersistedSession() {
@@ -883,6 +923,7 @@ class LessonViewModel
             savedStateHandle.remove<ArrayList<String>>(LESSON_MISTAKES_KEY)
             savedStateHandle.remove<ArrayList<String>>(LESSON_GRADED_IDS_KEY)
             savedStateHandle.remove<Boolean>(LESSON_CORRECTING_KEY)
+            savedStateHandle.remove<Int>(LESSON_CORRECTED_KEY)
         }
 
         /** Prepara los paneles de respuesta del ejercicio `index`. */
@@ -1032,6 +1073,7 @@ class LessonViewModel
                         // veredicto binario del grader.
                         val isCorrect = grading.isCorrect || dictationApproved
                         val voiceSecondChance = firstVoiceAttempt && !grading.isCorrect
+                        val correctedNow = correction && isCorrect && correctedMistakes.add(exercise.id.value)
                         // En la segunda oportunidad el ejercicio no queda
                         // calificado: el intento siguiente (o «Continuar») sí
                         // aplica la penalización estándar una sola vez.
@@ -1135,6 +1177,7 @@ class LessonViewModel
                                 answerLocked = true,
                                 submitting = false,
                                 heartConsumedForExercise = current.heartConsumedForExercise || consumed,
+                                mistakesCorrected = current.mistakesCorrected + if (correctedNow) 1 else 0,
                                 currentVoiceAttempts =
                                     if (exercise is Exercise.SpeakRepeat && answer is ExerciseAnswer.SpokenText && !skipped) {
                                         current.currentVoiceAttempts + 1
@@ -1278,16 +1321,30 @@ class LessonViewModel
             val state = _uiState.value
             if (finishing || state.lessonCancelled || state.finished) return
             finishing = true
+            val accuracy =
+                LessonScoring.calculateAccuracy(
+                    totalExercises = (state.totalExercises - state.skippedCount).coerceAtLeast(0),
+                    firstTryCorrect = state.correctCount,
+                    mistakesCorrected = state.mistakesCorrected,
+                )
+            val passed = LessonScoring.isLessonPassed(accuracy)
             val earnedXp = LessonScoring.finalXp(state.earnedXp, cancelled = state.lessonCancelled)
-            val scorePercent = state.score.percentage
+            val scorePercent = (accuracy * 100).roundToInt()
             viewModelScope.launch {
-                completeLessonUseCase(LessonId(lessonId), earnedXp, scorePercent)
-                session?.let { current ->
-                    reviewRepository.collectFromLesson(current.course, current.lesson)
+                // Una lección no aprobada no marca el nodo como completado ni
+                // desbloquea el siguiente: el camino se queda en progreso. Su XP
+                // tampoco se persiste (el resumen no lo anuncia).
+                if (passed) {
+                    completeLessonUseCase(LessonId(lessonId), earnedXp, scorePercent)
+                    session?.let { current ->
+                        reviewRepository.collectFromLesson(current.course, current.lesson)
+                    }
                 }
                 _uiState.update {
                     it.copy(
                         finished = true,
+                        passed = passed,
+                        accuracy = accuracy,
                         // Mismo valor que se acaba de persistir: el resumen y la
                         // racha/XP total no pueden discrepar (ADR-025).
                         earnedXp = earnedXp,
@@ -1306,6 +1363,40 @@ class LessonViewModel
             }
         }
 
+        /**
+         * Reinicia la lección tras un intento no aprobado: descarta la sesión
+         * guardada y la recarga desde el contenido, sin pasar por la
+         * micro-clase.
+         */
+        fun retakeLesson() {
+            clearPersistedSession()
+            gradedExercises.clear()
+            correctedMistakes.clear()
+            finishing = false
+            _uiState.update {
+                it.copy(
+                    loading = true,
+                    finished = false,
+                    feedback = null,
+                    showMistakeReview = false,
+                    correctingMistakes = false,
+                    mistakes = emptyList(),
+                    mistakesCorrected = 0,
+                    passed = true,
+                    accuracy = 0f,
+                )
+            }
+            viewModelScope.launch {
+                when (val result = startLessonUseCase(CourseId(courseId), LessonId(lessonId))) {
+                    is Result.Success -> {
+                        startLesson(result.value)
+                        _uiState.update { it.copy(briefVisible = false, briefSeen = true) }
+                    }
+                    is Result.Error -> _uiState.update { it.copy(loading = false, invalid = true) }
+                }
+            }
+        }
+
         companion object {
             const val LESSON_COURSE_KEY = "courseId"
             const val LESSON_ID_KEY = "lessonId"
@@ -1317,6 +1408,7 @@ class LessonViewModel
             private const val LESSON_MISTAKES_KEY = "lessonMistakes"
             private const val LESSON_GRADED_IDS_KEY = "lessonGradedIds"
             private const val LESSON_CORRECTING_KEY = "lessonCorrectingMistakes"
+            private const val LESSON_CORRECTED_KEY = "lessonMistakesCorrected"
             private const val NORMAL_PLAYBACK_SPEED = 1.0f
             private const val SILENCE_DB = -60f
             private const val WAVE_BARS = 48

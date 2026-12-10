@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,8 +35,11 @@ import dev.linguago.core.ui.util.rememberAnimationsEnabled
 import kotlin.math.roundToInt
 
 /**
- * Modal de victoria (ADR-026): XP con contador animado, confeti y salida
- * inmediata al camino. Sin esperas ni pasos obligatorios (I3).
+ * Modal de cierre (ADR-026): XP con contador animado, confeti y salida
+ * inmediata al camino cuando la lección se aprueba. Con [passed] en `false`
+ * muestra un estado ámbar de «buen intento» con la precisión obtenida y
+ * ofrece reintentar la lección o volver al camino. Sin esperas ni pasos
+ * obligatorios (I3).
  */
 @Composable
 fun RewardSheet(
@@ -45,16 +49,21 @@ fun RewardSheet(
     correct: Int? = null,
     incorrect: Int? = null,
     percentage: Int? = null,
+    passed: Boolean = true,
+    onRetry: (() -> Unit)? = null,
 ) {
     val animations = rememberAnimationsEnabled()
     val counter = remember { Animatable(0f) }
 
-    // Al continuar, el sheet se desmonta primero y solo después se dispara la
-    // navegación: así no queda pintado (ni atenuado) encima del mapa durante
-    // la transición de vuelta a Home.
+    // Al continuar (o reintentar), el sheet se desmonta primero y solo después
+    // se dispara el callback: así no queda pintado sobre el mapa durante la
+    // transición de vuelta a Home.
     var visible by remember { mutableStateOf(true) }
-    LaunchedEffect(visible) {
-        if (!visible) onContinue()
+    var retryRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, retryRequested) {
+        if (!visible) {
+            if (retryRequested) onRetry?.invoke() else onContinue()
+        }
     }
     if (!visible) return
 
@@ -79,25 +88,29 @@ fun RewardSheet(
         LinguaCard3D(modifier = Modifier.padding(24.dp)) {
             LumiMascot(
                 size = 44.dp,
-                mood = LumiMood.HAPPY,
+                mood = if (passed) LumiMood.HAPPY else LumiMood.ENCOURAGING,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "¡Lección completada!",
+                text = if (passed) "¡Lección completada!" else "¡Buen intento!",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = "+${counter.value.roundToInt()} XP",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (passed) {
+                Text(
+                    text = "+${counter.value.roundToInt()} XP",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                NotPassedSummary(percentage = percentage)
+            }
             Spacer(Modifier.height(8.dp))
             if (percentage != null) {
                 ScoreTable(
@@ -108,7 +121,12 @@ fun RewardSheet(
                 Spacer(Modifier.height(12.dp))
             }
             Text(
-                text = "Cada acierto te acerca al siguiente nivel.",
+                text =
+                    if (passed) {
+                        "Cada acierto te acerca al siguiente nivel."
+                    } else {
+                        "Corrige los errores y vuelve a intentarlo."
+                    },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -116,9 +134,52 @@ fun RewardSheet(
             )
             Spacer(Modifier.height(20.dp))
             PrimaryButton3D(
-                text = "Volver al camino",
-                onClick = { visible = false },
+                text = if (passed) "Volver al camino" else "Reintentar lección",
+                onClick = {
+                    if (!passed && onRetry != null) retryRequested = true
+                    visible = false
+                },
                 modifier = Modifier.fillMaxWidth(),
+            )
+            if (!passed) {
+                TextButton(
+                    onClick = { visible = false },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = "Volver al camino")
+                }
+            }
+        }
+    }
+}
+
+/** Estado ámbar de lección no aprobada: umbral y precisión obtenida. */
+@Composable
+private fun NotPassedSummary(percentage: Int?) {
+    val extended = linguaExtendedColors()
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(extended.chestGold.copy(alpha = 0.18f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = "Necesitas 70% para aprobar",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = extended.warningInk,
+            textAlign = TextAlign.Center,
+        )
+        if (percentage != null) {
+            Text(
+                text = "Tu precisión: $percentage %",
+                style = MaterialTheme.typography.bodyMedium,
+                color = extended.warningInk,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -181,5 +242,21 @@ private fun ScoreRow(
 private fun RewardSheetPreview() {
     LinguaTheme {
         RewardSheet(xpEarned = 80, correct = 8, incorrect = 2, percentage = 80, onContinue = {})
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RewardSheetNotPassedPreview() {
+    LinguaTheme {
+        RewardSheet(
+            xpEarned = 0,
+            correct = 1,
+            incorrect = 8,
+            percentage = 56,
+            passed = false,
+            onContinue = {},
+            onRetry = {},
+        )
     }
 }

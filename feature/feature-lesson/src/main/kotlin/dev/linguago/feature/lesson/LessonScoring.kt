@@ -13,6 +13,31 @@ data class LessonScore(
 
 /** Cálculo determinista de la nota y el XP de la sesión (ADR-025/ADR-036). */
 object LessonScoring {
+    /** Precisión mínima (70 %) para aprobar la lección y desbloquear el nodo. */
+    const val MIN_PASS_ACCURACY: Float = 0.70f
+
+    /**
+     * Precisión ponderada de la sesión: cada acierto al primer intento vale
+     * `1.0` y cada error corregido en la revisión recupera `0.5`: repasar
+     * ayuda a aprender y sumar XP, pero no regala el 100 %. `totalExercises`
+     * no incluye los ejercicios omitidos (B-02).
+     */
+    fun calculateAccuracy(
+        totalExercises: Int,
+        firstTryCorrect: Int,
+        mistakesCorrected: Int,
+    ): Float {
+        if (totalExercises <= 0) return 0f
+        val total = totalExercises
+        val points =
+            firstTryCorrect.coerceIn(0, total).toFloat() +
+                CORRECTED_MISTAKE_WEIGHT * mistakesCorrected.coerceIn(0, total)
+        return (points / total).coerceIn(0f, 1f)
+    }
+
+    /** `true` si la precisión alcanza [MIN_PASS_ACCURACY]. */
+    fun isLessonPassed(accuracy: Float): Boolean = accuracy >= MIN_PASS_ACCURACY
+
     fun score(
         total: Int,
         correct: Int,
@@ -55,4 +80,7 @@ object LessonScoring {
         earned: Int,
         cancelled: Boolean = false,
     ): Int = if (cancelled) 0 else earned.coerceAtLeast(0)
+
+    /** Peso de un error corregido frente a un acierto al primer intento. */
+    private const val CORRECTED_MISTAKE_WEIGHT = 0.5f
 }

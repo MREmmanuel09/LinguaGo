@@ -99,6 +99,7 @@ import dev.linguago.core.ui.feedback.LocalInteractionFeedback
 import dev.linguago.core.ui.theme.LinguaTheme
 import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
+import kotlin.math.roundToInt
 
 /**
  * Motor de lección (RFC §2.3, ADR-002). Renderiza cada ejercicio según su
@@ -171,6 +172,12 @@ fun LessonScreen(
             freeSpeakLauncher.launch(micPermission)
         }
     }
+    // Reintento de grabación tras una respuesta incompleta: reinicia la
+    // revisión y arranca de nuevo por el mismo flujo de permiso.
+    val onFreeSpeakRestart: () -> Unit = {
+        viewModel.restartFreeSpeaking()
+        onFreeSpeakStart()
+    }
 
     LessonContent(
         uiState = uiState,
@@ -192,6 +199,7 @@ fun LessonScreen(
         onStopSpeech = viewModel::stopSpoken,
         micPermissionDenied = micPermissionDenied,
         onFreeSpeakStart = onFreeSpeakStart,
+        onFreeSpeakRestart = onFreeSpeakRestart,
         onFreeSpeakStop = viewModel::stopFreeSpeaking,
         onFreeSpeakRate = viewModel::rateFreeSpeaking,
         onSubmitFreeSpeaking = viewModel::submitFreeSpeaking,
@@ -201,7 +209,8 @@ fun LessonScreen(
         onReveal = viewModel::revealAnswer,
         onAdvance = viewModel::advance,
         onRetryMistakes = viewModel::retryMistakes,
-        onDismissMistakes = viewModel::dismissMistakeReview,
+        onDismissMistakes = viewModel::cancelMistakeReview,
+        onRetakeLesson = viewModel::retakeLesson,
         onPlayAudio = viewModel::playAudio,
         onPlayAtSpeed = viewModel::playAudioAtSpeed,
         onBeginLesson = viewModel::beginLesson,
@@ -264,6 +273,7 @@ private fun LessonContent(
     onStopSpeech: () -> Unit = {},
     micPermissionDenied: Boolean = false,
     onFreeSpeakStart: () -> Unit,
+    onFreeSpeakRestart: () -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onSubmitFreeSpeaking: () -> Unit,
@@ -274,6 +284,7 @@ private fun LessonContent(
     onAdvance: () -> Unit,
     onRetryMistakes: () -> Unit,
     onDismissMistakes: () -> Unit,
+    onRetakeLesson: () -> Unit,
     onPlayAudio: () -> Unit,
     onPlayAtSpeed: (Float) -> Unit,
     onBeginLesson: () -> Unit,
@@ -300,7 +311,9 @@ private fun LessonContent(
                 xpEarned = uiState.earnedXp,
                 correct = uiState.score.correct,
                 incorrect = uiState.score.incorrect,
-                percentage = uiState.score.percentage,
+                percentage = (uiState.accuracy * 100).roundToInt(),
+                passed = uiState.passed,
+                onRetry = onRetakeLesson,
                 onContinue = onExit,
                 modifier = modifier,
             )
@@ -309,7 +322,7 @@ private fun LessonContent(
                 mistakeCount = uiState.mistakes.size,
                 total = uiState.totalExercises,
                 onRetry = onRetryMistakes,
-                onSeeResults = onDismissMistakes,
+                onCancel = onDismissMistakes,
                 modifier = modifier,
             )
         uiState.briefVisible && uiState.brief != null ->
@@ -341,6 +354,7 @@ private fun LessonContent(
                 onStopSpeech = onStopSpeech,
                 micPermissionDenied = micPermissionDenied,
                 onFreeSpeakStart = onFreeSpeakStart,
+                onFreeSpeakRestart = onFreeSpeakRestart,
                 onFreeSpeakStop = onFreeSpeakStop,
                 onFreeSpeakRate = onFreeSpeakRate,
                 onSubmitFreeSpeaking = onSubmitFreeSpeaking,
@@ -380,6 +394,7 @@ private fun ExerciseStage(
     onStopSpeech: () -> Unit = {},
     micPermissionDenied: Boolean = false,
     onFreeSpeakStart: () -> Unit,
+    onFreeSpeakRestart: () -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onSubmitFreeSpeaking: () -> Unit,
@@ -541,6 +556,7 @@ private fun ExerciseStage(
                         onPlayAudio = onPlayAudio,
                         onPlayAtSpeed = onPlayAtSpeed,
                         onFreeSpeakStart = onFreeSpeakStart,
+                        onFreeSpeakRestart = onFreeSpeakRestart,
                         onFreeSpeakStop = onFreeSpeakStop,
                         onFreeSpeakRate = onFreeSpeakRate,
                         onFreeSpeakSkip = onFreeSpeakSkip,
@@ -620,6 +636,7 @@ private fun Renderer(
     onPlayAudio: () -> Unit,
     onPlayAtSpeed: (Float) -> Unit,
     onFreeSpeakStart: () -> Unit,
+    onFreeSpeakRestart: () -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onFreeSpeakSkip: () -> Unit,
@@ -837,7 +854,9 @@ private fun Renderer(
                 enabled = !uiState.answerLocked,
                 glossary = uiState.glossary,
                 onStart = onFreeSpeakStart,
+                onRestartRecording = onFreeSpeakRestart,
                 onStop = onFreeSpeakStop,
+                minExpectedWords = exercise.minTokens,
                 onRate = onFreeSpeakRate,
                 onPlayModel = onPlayModelAnswer,
                 onSkip = onFreeSpeakSkip,
@@ -1632,6 +1651,7 @@ private fun LessonScreenPreview() {
             onSpeakRequest = {},
             onSkipSpeech = {},
             onFreeSpeakStart = {},
+            onFreeSpeakRestart = {},
             onFreeSpeakStop = {},
             onFreeSpeakRate = { _, _ -> },
             onSubmitFreeSpeaking = {},

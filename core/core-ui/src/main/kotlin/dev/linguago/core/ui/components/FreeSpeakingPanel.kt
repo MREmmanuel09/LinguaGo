@@ -80,6 +80,8 @@ public fun FreeSpeakingPanel(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onRate: (criterion: Int, level: Int) -> Unit,
+    onRestartRecording: () -> Unit = {},
+    minExpectedWords: Int = 0,
     onPlayModel: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
@@ -119,6 +121,8 @@ public fun FreeSpeakingPanel(
                     enabled = enabled,
                     onRate = onRate,
                     onPlayModel = onPlayModel,
+                    onRestartRecording = onRestartRecording,
+                    minExpectedWords = minExpectedWords,
                 )
             else ->
                 ReadySection(
@@ -182,6 +186,8 @@ private fun ReviewSection(
     enabled: Boolean,
     onRate: (criterion: Int, level: Int) -> Unit,
     onPlayModel: () -> Unit,
+    onRestartRecording: () -> Unit,
+    minExpectedWords: Int,
 ) {
     val colors = MaterialTheme.colorScheme
     val feedbackPlayer = LocalInteractionFeedback.current
@@ -240,8 +246,36 @@ private fun ReviewSection(
             Text(text = "Escuchar respuesta modelo")
         }
     }
+    val missingKeyIdeas = feedback != null && feedback.coveredClusters < feedback.totalClusters
+    val tooFewWords = feedback != null && minExpectedWords > 0 && feedback.tokenCount < minExpectedWords
     if (feedback != null) {
         HeuristicBreakdown(feedback = feedback, detectedGrammarLabels = detectedGrammarLabels)
+        if (missingKeyIdeas || tooFewWords) {
+            Text(
+                text =
+                    if (missingKeyIdeas) {
+                        "Detectado por audio: faltan ideas clave (${feedback.coveredClusters}/${feedback.totalClusters})"
+                    } else {
+                        "Detectado por audio: faltan palabras (${feedback.tokenCount}/$minExpectedWords)"
+                    },
+                style = MaterialTheme.typography.labelLarge,
+                color = linguaExtendedColors().warningInk,
+            )
+        }
+        if (missingKeyIdeas || tooFewWords) {
+            PrimaryButton3D(
+                text = "Reintentar grabación",
+                onClick = onRestartRecording,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            TextButton(
+                onClick = onRestartRecording,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = "Reintentar grabación")
+            }
+        }
     }
     if (criteria.isNotEmpty()) {
         SelfAssessment(
@@ -249,6 +283,7 @@ private fun ReviewSection(
             selfAssessment = selfAssessment,
             enabled = enabled,
             onRate = onRate,
+            maxYes = if (missingKeyIdeas || tooFewWords) feedback?.coveredClusters ?: 0 else criteria.size,
         )
     }
 }
@@ -430,7 +465,10 @@ private fun SelfAssessment(
     selfAssessment: Map<Int, Int>,
     enabled: Boolean,
     onRate: (criterion: Int, level: Int) -> Unit,
+    maxYes: Int,
 ) {
+    val yesLevel = LEVEL_LABELS.lastIndex
+    val yesCount = selfAssessment.values.count { level -> level == yesLevel }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             text = "Autoevaluación",
@@ -438,7 +476,12 @@ private fun SelfAssessment(
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = "Marca cómo te salió cada criterio.",
+            text =
+                if (maxYes < criteria.size) {
+                    "Marca cómo te salió cada criterio. Según el audio, como máximo $maxYes puede(n) ser «Sí»."
+                } else {
+                    "Marca cómo te salió cada criterio."
+                },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -454,10 +497,12 @@ private fun SelfAssessment(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     LEVEL_LABELS.forEachIndexed { level, label ->
+                        val blockedByAudio =
+                            level == yesLevel && selfAssessment[index] != yesLevel && yesCount >= maxYes
                         LevelChip(
                             label = label,
                             selected = selfAssessment[index] == level,
-                            enabled = enabled,
+                            enabled = enabled && !blockedByAudio,
                             description = "Criterio ${index + 1}: $label",
                             onClick = { onRate(index, level) },
                             modifier = Modifier.weight(1f),
