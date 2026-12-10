@@ -481,7 +481,7 @@ private fun ExerciseStage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HeartsCounter(hearts = uiState.hearts)
+            HeartsCounter(hearts = uiState.hearts, recoveredPulse = uiState.heartRecoveredPulse)
             LinguaProgressBar(progress = progress, modifier = Modifier.weight(1f))
             if (uiState.combo >= 2) {
                 StreakPill(count = uiState.combo)
@@ -749,6 +749,7 @@ private fun Renderer(
                 micPermissionDenied = micPermissionDenied,
                 audioLoading = uiState.audioLoading,
                 speechLoading = uiState.speechLoading,
+                voiceAttempts = uiState.currentVoiceAttempts,
             )
         is Exercise.Translate ->
             TokenBoard(
@@ -941,6 +942,14 @@ private fun FeedbackPanel(
         )
         return
     }
+    if (feedback.voiceSecondChance) {
+        VoiceRetryPanel(
+            hint = feedback.diagnostic,
+            onRetry = onRetry,
+            onContinue = onAdvance,
+        )
+        return
+    }
     FeedbackSheet(
         isCorrect = feedback.isCorrect,
         message = if (feedback.isCorrect) "¡Correcto!" else "Revisa la respuesta",
@@ -1007,6 +1016,61 @@ private fun DictationWarningPanel(
             onClick = onContinue,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * Primer fallo de voz (segunda oportunidad gratuita): aviso suave con lo
+ * reconocido/faltante, «Reintentar» como acción primaria y salida explícita
+ * de que continuar aplica la penalización estándar.
+ */
+@Composable
+private fun VoiceRetryPanel(
+    hint: String?,
+    onRetry: () -> Unit,
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = linguaExtendedColors()
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(extended.sheetWarm)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Casi lo tienes",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = extended.sheetTitleInk,
+        )
+        Text(
+            text = "Inténtalo una vez más: esta repetición no cuesta corazón.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        hint?.let { detail ->
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        PrimaryButton3D(
+            text = "Reintentar",
+            onClick = onRetry,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(
+            onClick = onContinue,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text(text = "Continuar sin recuperar")
+        }
     }
 }
 
@@ -1114,6 +1178,7 @@ private fun SpeechPanel(
     micPermissionDenied: Boolean = false,
     audioLoading: Boolean = false,
     speechLoading: Boolean = false,
+    voiceAttempts: Int = 0,
 ) {
     // Si el usuario pulsa el micrófono mientras Vosk carga, la captura queda
     // encolada y arranca sola en cuanto el motor pasa a Ready (sin bloquear).
@@ -1171,6 +1236,7 @@ private fun SpeechPanel(
                     speechLoading -> "Preparando micrófono…"
                     !speechAvailable -> "Voz no disponible"
                     answerLocked -> "Respuesta enviada"
+                    voiceAttempts >= 1 -> "Segunda oportunidad: este intento no cuesta corazón"
                     else -> "Toca el micrófono y repite la frase"
                 },
             style = MaterialTheme.typography.titleMedium,

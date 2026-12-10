@@ -1,0 +1,358 @@
+package dev.linguago.feature.lesson
+
+import androidx.lifecycle.SavedStateHandle
+import dev.linguago.core.audio.AudioEngineState
+import dev.linguago.core.audio.EngineReadiness
+import dev.linguago.core.audio.SpeechCaptureUpdate
+import dev.linguago.core.audio.SttEngine
+import dev.linguago.core.audio.TranscriptionResult
+import dev.linguago.core.audio.TtsEngine
+import dev.linguago.core.common.LinguaError
+import dev.linguago.core.common.Result
+import dev.linguago.core.domain.hearts.HEARTS_MAX
+import dev.linguago.core.domain.hearts.HeartsState
+import dev.linguago.core.domain.logic.ExerciseGrader
+import dev.linguago.core.domain.logic.ReviewRating
+import dev.linguago.core.domain.model.Course
+import dev.linguago.core.domain.model.CourseId
+import dev.linguago.core.domain.model.DailyActivity
+import dev.linguago.core.domain.model.Exercise
+import dev.linguago.core.domain.model.ExerciseId
+import dev.linguago.core.domain.model.GrammarPoint
+import dev.linguago.core.domain.model.Language
+import dev.linguago.core.domain.model.Lesson
+import dev.linguago.core.domain.model.LessonId
+import dev.linguago.core.domain.model.LessonProgress
+import dev.linguago.core.domain.model.LessonSession
+import dev.linguago.core.domain.model.StreakState
+import dev.linguago.core.domain.model.SyncSnapshot
+import dev.linguago.core.domain.model.WordProgress
+import dev.linguago.core.domain.repository.ProgressRepository
+import dev.linguago.core.domain.repository.ReviewRepository
+import dev.linguago.core.domain.usecase.AnswerOutcome
+import dev.linguago.core.domain.usecase.CompleteLessonUseCase
+import dev.linguago.core.domain.usecase.ExerciseAnswer
+import dev.linguago.core.domain.usecase.ObserveHeartsUseCase
+import dev.linguago.core.domain.usecase.RecoverHeartUseCase
+import dev.linguago.core.domain.usecase.RegisterAnswerUseCase
+import dev.linguago.core.domain.usecase.StartLessonUseCase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import kotlin.time.Instant
+
+/**
+ * Reglas de sesión con fakes en memoria: segunda oportunidad de voz y
+ * recuperación de corazones por racha.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class LessonViewModelTest {
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `el primer fallo de voz no cuesta corazon ni racha`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = twoVoiceLesson(), hearts = hearts, stt = stt)
+
+        // Un acierto previo deja la racha en 1.
+        stt.transcript = "the cat is here"
+        viewModel.transcribeSpoken()
+        assertEquals(1, viewModel.uiState.value.combo)
+        viewModel.advance()
+
+        stt.transcript = "good"
+        viewModel.transcribeSpoken()
+
+        val state = viewModel.uiState.value
+        assertEquals(5, state.hearts)
+        assertEquals(1, state.combo)
+        assertTrue(state.mistakes.isEmpty())
+        assertEquals(1, state.currentVoiceAttempts)
+        assertTrue(state.feedback?.voiceSecondChance == true)
+        assertTrue(state.feedback?.retryAvailable == true)
+    }
+
+    @Test
+    fun `el segundo fallo de voz aplica la penalizacion estandar`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = twoVoiceLesson(), hearts = hearts, stt = stt)
+        stt.transcript = "good"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+
+        viewModel.transcribeSpoken()
+
+        val state = viewModel.uiState.value
+        assertEquals(4, state.hearts)
+        assertEquals(0, state.combo)
+        assertEquals(1, state.mistakes.size)
+        assertEquals(2, state.currentVoiceAttempts)
+        assertFalse(state.feedback?.voiceSecondChance == true)
+    }
+
+    @Test
+    fun `cuatro aciertos seguidos recuperan un corazon`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val targets = listOf("one cat", "two cats", "three cats", "four cats")
+        val viewModel =
+            viewModel(
+                lesson =
+                    lessonWith(
+                        *targets
+                            .mapIndexed { index, target -> speakRepeat("e$index", target) }
+                            .toTypedArray(),
+                    ),
+                hearts = hearts,
+                stt = stt,
+            )
+
+        targets.dropLast(1).forEach { target ->
+            stt.transcript = target
+            viewModel.transcribeSpoken()
+            viewModel.advance()
+        }
+        stt.transcript = targets.last()
+        viewModel.transcribeSpoken()
+
+        val state = viewModel.uiState.value
+        assertEquals(4, state.combo)
+        assertEquals(6, state.hearts)
+        assertEquals(1, state.heartRecoveredPulse)
+    }
+
+    private fun twoVoiceLesson(): Lesson = lessonWith(speakRepeat("e1", "the cat is here"), speakRepeat("e2", "good morning"))
+
+    private fun viewModel(
+        lesson: Lesson,
+        hearts: FakeHearts,
+        stt: FakeSttEngine,
+    ): LessonViewModel =
+        LessonViewModel(
+            savedStateHandle =
+                SavedStateHandle(
+                    mapOf(
+                        LessonViewModel.LESSON_COURSE_KEY to "es-en",
+                        LessonViewModel.LESSON_ID_KEY to "ls-1",
+                    ),
+                ),
+            startLessonUseCase = StartLessonFake(LessonSession(course = course(), lesson = lesson)),
+            registerAnswerUseCase = RegisterAnswerFake(hearts),
+            completeLessonUseCase = CompleteLessonFake(),
+            observeHeartsUseCase = ObserveHeartsFake(hearts),
+            recoverHeartUseCase = RecoverHeartFake(hearts),
+            ttsEngine = FakeTtsEngine(),
+            sttEngine = stt,
+            reviewRepository = FakeReviewRepository(),
+            progressRepository = FakeProgressRepository(),
+        )
+
+    private fun course(): Course =
+        Course(
+            id = CourseId("es-en"),
+            fromLanguage = Language.SPANISH,
+            toLanguage = Language.ENGLISH,
+            levels = emptyList(),
+        )
+
+    private fun lessonWith(vararg exercises: Exercise): Lesson =
+        Lesson(id = LessonId("ls-1"), title = "Saludos", exercises = exercises.toList())
+
+    private fun speakRepeat(
+        id: String,
+        target: String,
+    ): Exercise.SpeakRepeat = Exercise.SpeakRepeat(id = ExerciseId(id), targetPhrase = target, audioText = target)
+
+    /** Tanque de vidas compartido por los fakes del HUD, del cobro y de la recuperación. */
+    private class FakeHearts(
+        initial: Int,
+    ) {
+        val state = MutableStateFlow(HeartsState(hearts = initial, lastRegenEpochSecond = 0L))
+
+        fun consume() {
+            state.value = state.value.copy(hearts = (state.value.hearts - 1).coerceAtLeast(0))
+        }
+
+        fun recover() {
+            state.value = state.value.copy(hearts = (state.value.hearts + 1).coerceAtMost(HEARTS_MAX))
+        }
+    }
+
+    private class StartLessonFake(
+        private val session: LessonSession,
+    ) : StartLessonUseCase {
+        override suspend fun invoke(
+            courseId: CourseId,
+            lessonId: LessonId,
+        ): Result<LessonSession> = Result.success(session)
+    }
+
+    private class RegisterAnswerFake(
+        private val hearts: FakeHearts,
+    ) : RegisterAnswerUseCase {
+        override suspend fun invoke(
+            exercise: Exercise,
+            answer: ExerciseAnswer,
+            grammarPoints: List<GrammarPoint>,
+            consumeHeart: Boolean,
+        ): Result<AnswerOutcome> {
+            val grading = ExerciseGrader.grade(exercise, answer, grammarPoints)
+            if (!grading.isCorrect && consumeHeart) hearts.consume()
+            return Result.success(
+                AnswerOutcome(
+                    grading = grading,
+                    hearts = hearts.state.value,
+                    lessonCancelled = hearts.state.value.hearts == 0,
+                ),
+            )
+        }
+    }
+
+    private class CompleteLessonFake : CompleteLessonUseCase {
+        override suspend fun invoke(
+            lessonId: LessonId,
+            xp: Int,
+            scorePercent: Int,
+        ): Result<Unit> = Result.success(Unit)
+    }
+
+    private class ObserveHeartsFake(
+        private val hearts: FakeHearts,
+    ) : ObserveHeartsUseCase {
+        override fun invoke(): Flow<HeartsState> = hearts.state
+    }
+
+    private class RecoverHeartFake(
+        private val hearts: FakeHearts,
+    ) : RecoverHeartUseCase {
+        override suspend fun invoke(): Result<HeartsState> {
+            hearts.recover()
+            return Result.success(hearts.state.value)
+        }
+    }
+
+    private class FakeTtsEngine : TtsEngine {
+        override fun isReadyFor(language: Language): Boolean = true
+
+        override fun stateFor(language: Language): StateFlow<AudioEngineState> = MutableStateFlow(AudioEngineState.Ready)
+
+        override fun readinessFor(language: Language): StateFlow<EngineReadiness> = MutableStateFlow(EngineReadiness.Ready)
+
+        override suspend fun warmUp(language: Language) = Unit
+
+        override suspend fun speak(
+            text: String,
+            language: Language,
+            speed: Float,
+        ) = Unit
+    }
+
+    private class FakeSttEngine : SttEngine {
+        var transcript: String = ""
+
+        override fun isReadyFor(language: Language): Boolean = true
+
+        override fun stateFor(language: Language): StateFlow<AudioEngineState> = MutableStateFlow(AudioEngineState.Ready)
+
+        override fun readinessFor(language: Language): StateFlow<EngineReadiness> = MutableStateFlow(EngineReadiness.Ready)
+
+        override suspend fun warmUp(language: Language) = Unit
+
+        override fun observeTranscription(
+            language: Language,
+            hints: List<String>,
+        ): Flow<SpeechCaptureUpdate> = emptyFlow()
+
+        override suspend fun transcribe(
+            language: Language,
+            hints: List<String>,
+        ): TranscriptionResult = TranscriptionResult(text = transcript, confidence = 1f)
+    }
+
+    private class FakeProgressRepository : ProgressRepository {
+        override fun observeStreak(): Flow<StreakState> = MutableStateFlow(StreakState.zero())
+
+        override fun observeGems(): Flow<Int> = MutableStateFlow(0)
+
+        override suspend fun applyDailyActivity(today: LocalDate): Result<StreakState> = Result.success(StreakState.zero())
+
+        override suspend fun addXp(amount: Int): Result<StreakState> = Result.success(StreakState.zero())
+
+        override suspend fun markLessonCompleted(
+            lessonId: LessonId,
+            xp: Int,
+            scorePercent: Int,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun markLessonsCompletedByPlacement(lessonIds: List<LessonId>): Result<Int> = Result.success(0)
+
+        override fun observeLessonProgress(): Flow<List<LessonProgress>> = MutableStateFlow(emptyList())
+
+        override fun observeDailyActivity(days: Int): Flow<List<DailyActivity>> = MutableStateFlow(emptyList())
+
+        override suspend fun recordDailyActivity(
+            today: LocalDate,
+            xpEarned: Int,
+            lessonsCompleted: Int,
+            reviewsCompleted: Int,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun recordSpeakingMetrics(
+            lessonId: LessonId,
+            wpm: Float,
+            score: Float,
+            passed: Boolean,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun snapshot(): Result<SyncSnapshot> = Result.error(LinguaError.Unknown)
+
+        override suspend fun restore(snapshot: SyncSnapshot): Result<StreakState> = Result.success(StreakState.zero())
+    }
+
+    private class FakeReviewRepository : ReviewRepository {
+        override suspend fun collectFromLesson(
+            course: Course,
+            lesson: Lesson,
+            now: Instant,
+        ): Result<Int> = Result.success(0)
+
+        override fun observeDueCount(courseId: CourseId): Flow<Int> = MutableStateFlow(0)
+
+        override fun observeTotalCount(courseId: CourseId): Flow<Int> = MutableStateFlow(0)
+
+        override suspend fun due(
+            courseId: CourseId,
+            limit: Int,
+        ): Result<List<WordProgress>> = Result.success(emptyList())
+
+        override suspend fun grade(
+            courseId: CourseId,
+            word: String,
+            rating: ReviewRating,
+            now: Instant,
+        ): Result<WordProgress> = throw UnsupportedOperationException("no usado en la lección")
+    }
+}

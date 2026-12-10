@@ -30,6 +30,7 @@ import dev.linguago.core.domain.repository.ReviewRepository
 import dev.linguago.core.domain.usecase.CompleteLessonUseCase
 import dev.linguago.core.domain.usecase.ExerciseAnswer
 import dev.linguago.core.domain.usecase.ObserveHeartsUseCase
+import dev.linguago.core.domain.usecase.RecoverHeartUseCase
 import dev.linguago.core.domain.usecase.RegisterAnswerUseCase
 import dev.linguago.core.domain.usecase.StartLessonUseCase
 import kotlinx.coroutines.CancellationException
@@ -65,6 +66,8 @@ data class ExerciseFeedback(
     val skipped: Boolean = false,
     /** Erratas perdonadas en un dictado aprobado; vacío en el resto. */
     val dictationCorrections: List<WordCorrection> = emptyList(),
+    /** Primer fallo de voz: no penaliza y la UI ofrece reintentar. */
+    val voiceSecondChance: Boolean = false,
 )
 
 /**
@@ -170,6 +173,10 @@ data class LessonUiState(
     val speechLoading: Boolean = false,
     val listening: Boolean = false,
     val recognized: String? = null,
+    /** Intentos de voz del ejercicio actual (0 = ninguno, 1 = segunda oportunidad). */
+    val currentVoiceAttempts: Int = 0,
+    /** Token efímero: cada incremento pulsa el contador de vidas con el badge +1. */
+    val heartRecoveredPulse: Int = 0,
 )
 
 /**
@@ -187,6 +194,7 @@ class LessonViewModel
         private val registerAnswerUseCase: RegisterAnswerUseCase,
         private val completeLessonUseCase: CompleteLessonUseCase,
         private val observeHeartsUseCase: ObserveHeartsUseCase,
+        private val recoverHeartUseCase: RecoverHeartUseCase,
         private val ttsEngine: TtsEngine,
         private val sttEngine: SttEngine,
         private val reviewRepository: ReviewRepository,
@@ -483,14 +491,20 @@ class LessonViewModel
             _uiState.update { it.copy(listening = false) }
         }
 
-        /** Sin STT/permiso: avanza sin penalización (B-02, I3). */
+        /**
+         * Sin STT/permiso: avanza sin penalización (B-02, I3). Si ya hubo un
+         * primer intento de voz, renunciar a la segunda oportunidad cuesta la
+         * penalización estándar.
+         */
         fun skipSpeech() {
-            if (_uiState.value.listening || _uiState.value.feedback != null || _uiState.value.answerLocked) return
+            val state = _uiState.value
+            if (state.listening || state.feedback != null || state.answerLocked) return
+            val giveUpSecondChance = state.currentVoiceAttempts >= 1 && state.speechAvailable
             submitAnswer(
                 ExerciseAnswer.SpokenText(""),
-                consumeHeart = false,
+                consumeHeart = giveUpSecondChance,
                 allowRetry = false,
-                skipped = true,
+                skipped = !giveUpSecondChance,
             )
         }
 
@@ -624,6 +638,14 @@ class LessonViewModel
             val state = _uiState.value
             if (state.lessonCancelled) return
             if (state.feedback == null) return
+            // Tras el primer fallo de voz, «Continuar» renuncia a la segunda
+            // oportunidad: se aplica la penalización estándar y se muestra el
+            // error final antes de avanzar.
+            if (state.feedback.voiceSecondChance) {
+                _uiState.update { it.copy(feedback = null, answerLocked = false, submitting = false) }
+                submitAnswer(ExerciseAnswer.SpokenText(""), consumeHeart = true, allowRetry = false)
+                return
+            }
             val nextIndex = state.index + 1
             if (nextIndex < state.exercises.size) {
                 _uiState.update { it.copy(index = nextIndex, feedback = null) }
@@ -879,6 +901,7 @@ class LessonViewModel
                     xpAwardedForExercise = false,
                     listening = false,
                     recognized = null,
+                    currentVoiceAttempts = 0,
                 )
             }
             when (exercise) {
@@ -986,9 +1009,18 @@ class LessonViewModel
             val dictationApproved =
                 dictation is DictationEvaluation.Exact ||
                     dictation is DictationEvaluation.AcceptedWithTypoWarning
+            // Segunda oportunidad gratuita en voz: el primer fallo de SpeakRepeat
+            // no cuesta corazón; se avisa y la UI ofrece reintentar.
+            val firstVoiceAttempt =
+                exercise is Exercise.SpeakRepeat &&
+                    answer is ExerciseAnswer.SpokenText &&
+                    !skipped &&
+                    !correction &&
+                    state.currentVoiceAttempts == 0
             val shouldConsumeHeart =
                 !correction &&
                     !dictationApproved &&
+                    !firstVoiceAttempt &&
                     RetryPolicy.shouldRequestHeartConsumption(consumeHeart, state.heartConsumedForExercise)
             _uiState.update { it.copy(submitting = true, answerLocked = true) }
             viewModelScope.launch {
@@ -999,7 +1031,16 @@ class LessonViewModel
                         // El dictado aprobado por tolerancia manda sobre el
                         // veredicto binario del grader.
                         val isCorrect = grading.isCorrect || dictationApproved
-                        val firstGrading = gradedExercises.add(exercise.id.value)
+                        val voiceSecondChance = firstVoiceAttempt && !grading.isCorrect
+                        // En la segunda oportunidad el ejercicio no queda
+                        // calificado: el intento siguiente (o «Continuar») sí
+                        // aplica la penalización estándar una sola vez.
+                        val firstGrading =
+                            if (voiceSecondChance) {
+                                false
+                            } else {
+                                gradedExercises.add(exercise.id.value)
+                            }
                         val cultural = session?.let { CulturalNoteMatcher.noteFor(it.lesson, exercise) }
                         _uiState.update { current ->
                             val awardXp =
@@ -1016,19 +1057,35 @@ class LessonViewModel
                                         allowRetry = allowRetry,
                                     )
                             val effects =
-                                LessonAnswerRules.effects(
-                                    skipped = skipped,
-                                    isCorrect = isCorrect,
-                                    firstGrading = firstGrading,
-                                    combo = current.combo,
-                                )
+                                if (voiceSecondChance) {
+                                    // Aviso suave: conserva combo y no cuenta como error.
+                                    AnswerEffects(
+                                        nextCombo = current.combo,
+                                        correctDelta = 0,
+                                        incorrectDelta = 0,
+                                        addMistake = false,
+                                    )
+                                } else {
+                                    LessonAnswerRules.effects(
+                                        skipped = skipped,
+                                        isCorrect = isCorrect,
+                                        firstGrading = firstGrading,
+                                        combo = current.combo,
+                                    )
+                                }
                             val skippedDelta = if (skipped) 1 else 0
                             val nextSkipped = current.skippedCount + skippedDelta
                             current.copy(
                                 feedback =
                                     ExerciseFeedback(
                                         isCorrect = isCorrect,
-                                        diagnostic = if (skipped || dictationApproved) null else grading.diagnosticFeedback,
+                                        diagnostic =
+                                            when {
+                                                skipped -> null
+                                                voiceSecondChance -> voiceRetryHint(exercise, answer)
+                                                dictationApproved -> null
+                                                else -> grading.diagnosticFeedback
+                                            },
                                         idiom = cultural?.idiom,
                                         culturalNote = cultural?.note,
                                         successExplanation =
@@ -1046,8 +1103,9 @@ class LessonViewModel
                                                 exercise.answerKey()
                                             },
                                         retryAvailable = canRetry,
-                                        nearMiss = grading.nearMiss && !dictationApproved,
+                                        nearMiss = (grading.nearMiss || voiceSecondChance) && !dictationApproved,
                                         skipped = skipped,
+                                        voiceSecondChance = voiceSecondChance,
                                         dictationCorrections =
                                             (dictation as? DictationEvaluation.AcceptedWithTypoWarning)
                                                 ?.corrections
@@ -1077,8 +1135,15 @@ class LessonViewModel
                                 answerLocked = true,
                                 submitting = false,
                                 heartConsumedForExercise = current.heartConsumedForExercise || consumed,
+                                currentVoiceAttempts =
+                                    if (exercise is Exercise.SpeakRepeat && answer is ExerciseAnswer.SpokenText && !skipped) {
+                                        current.currentVoiceAttempts + 1
+                                    } else {
+                                        current.currentVoiceAttempts
+                                    },
                             )
                         }
+                        maybeRecoverHeart()
                         persistSession(_uiState.value)
                         if (!correction && !skipped && exercise is Exercise.FreeSpeakingPrompt) {
                             recordSpeakingMetrics(answer)
@@ -1118,6 +1183,45 @@ class LessonViewModel
                 score = score,
                 passed = feedback.passes,
             )
+        }
+
+        /** Palabras reconocidas/faltantes para el aviso de segunda oportunidad. */
+        private fun voiceRetryHint(
+            exercise: Exercise.SpeakRepeat,
+            answer: ExerciseAnswer.SpokenText,
+        ): String {
+            val recognized = answer.transcript.trim()
+            val recognizedWords =
+                DictationRules.normalize(recognized).split(' ').filter { word -> word.isNotBlank() }
+            val missing =
+                DictationRules
+                    .normalize(exercise.targetPhrase)
+                    .split(' ')
+                    .filter { word -> word.isNotBlank() && word !in recognizedWords }
+            val parts = mutableListOf<String>()
+            parts += if (recognized.isBlank()) "No reconocí nada" else "Reconocí: «$recognized»"
+            if (missing.isNotEmpty()) parts += "Falta: ${missing.joinToString(" ")}"
+            parts += "Inténtalo una vez más"
+            return parts.joinToString(". ")
+        }
+
+        /**
+         * Recupera un corazón por cada múltiplo de
+         * [ComboRules.STREAK_FOR_HEART_RECOVERY] aciertos seguidos (ADR-025):
+         * se persiste con [recoverHeartUseCase] y se pulsa el HUD.
+         */
+        private suspend fun maybeRecoverHeart() {
+            val state = _uiState.value
+            if (!ComboRules.shouldRecoverHeart(state.combo, state.hearts, HEARTS_MAX)) return
+            val hearts = recoverHeartUseCase()
+            if (hearts is Result.Success) {
+                _uiState.update {
+                    it.copy(
+                        hearts = hearts.value.hearts,
+                        heartRecoveredPulse = it.heartRecoveredPulse + 1,
+                    )
+                }
+            }
         }
 
         private fun successExplanation(

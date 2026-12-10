@@ -11,7 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -27,6 +30,7 @@ import dev.linguago.core.ui.theme.LinguaMotion
 import dev.linguago.core.ui.theme.LinguaTheme
 import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
+import kotlinx.coroutines.delay
 
 /**
  * HUD de vidas numérico (ADR-037): píldora `❤ 8/10` que sustituye a la fila
@@ -34,23 +38,40 @@ import dev.linguago.core.ui.util.rememberAnimationsEnabled
  * repaso. Conserva la semántica única “N de max vidas” para TalkBack y el
  * latido seco al cambiar el contador (ADR-026/ADR-027); sin animaciones del
  * sistema no hay movimiento (I8).
+ *
+ * [recoveredPulse] es un token efímero: cada incremento (recuperación de vida
+ * por racha) pulsa el corazón y muestra un badge temporal `+1 ❤️`.
  */
 @Composable
 public fun HeartsCounter(
     hearts: Int,
     modifier: Modifier = Modifier,
     max: Int = HEARTS_MAX,
+    recoveredPulse: Int = 0,
 ) {
     val extended = linguaExtendedColors()
     val animations = rememberAnimationsEnabled()
     val clamped = hearts.coerceIn(0, max)
     val beat = remember { Animatable(1f) }
+    val recovery = remember { Animatable(1f) }
+    var showRecoveryBadge by remember { mutableStateOf(false) }
 
     LaunchedEffect(clamped, animations) {
         if (!animations) return@LaunchedEffect
         beat.snapTo(1f)
         beat.animateTo(targetValue = 0.82f, animationSpec = tween(durationMillis = 90))
         beat.animateTo(targetValue = 1f, animationSpec = LinguaMotion.SpringSnappy)
+    }
+
+    LaunchedEffect(recoveredPulse) {
+        if (recoveredPulse <= 0) return@LaunchedEffect
+        showRecoveryBadge = true
+        if (animations) {
+            recovery.snapTo(1.45f)
+            recovery.animateTo(targetValue = 1f, animationSpec = LinguaMotion.SpringBouncy)
+        }
+        delay(RECOVERY_BADGE_MILLIS)
+        showRecoveryBadge = false
     }
 
     Row(
@@ -70,8 +91,8 @@ public fun HeartsCounter(
                 Modifier
                     .size(16.dp)
                     .graphicsLayer {
-                        scaleX = beat.value
-                        scaleY = beat.value
+                        scaleX = beat.value * recovery.value
+                        scaleY = beat.value * recovery.value
                     },
         )
         Text(
@@ -80,8 +101,19 @@ public fun HeartsCounter(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        if (showRecoveryBadge) {
+            Text(
+                text = "+1 ❤️",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = extended.heartRed,
+            )
+        }
     }
 }
+
+/** Tiempo que el badge `+1 ❤️` permanece visible tras recuperar una vida. */
+private const val RECOVERY_BADGE_MILLIS = 1_600L
 
 @Preview(name = "Vidas claro", showBackground = true)
 @Composable
