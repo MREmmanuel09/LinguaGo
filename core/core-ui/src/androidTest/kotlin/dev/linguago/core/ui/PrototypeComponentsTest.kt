@@ -45,9 +45,6 @@ public class PrototypeComponentsTest {
                         message = "Revisa la respuesta",
                         correctAnswer = "It's seven o'clock",
                         diagnostic = "Usa It's para la hora y o'clock para la hora en punto.",
-                        retryAvailable = true,
-                        onRetry = {},
-                        onReveal = {},
                         onContinue = {},
                     )
                     GradeBar(onRate = {})
@@ -69,7 +66,7 @@ public class PrototypeComponentsTest {
     }
 
     @Test
-    public fun feedbackSheet_verPorQue_despliegaElDetalle() {
+    public fun feedbackSheet_muestraElDetalleDirecto() {
         composeRule.setContent {
             LinguaTheme {
                 FeedbackSheet(
@@ -82,12 +79,12 @@ public class PrototypeComponentsTest {
             }
         }
 
-        composeRule.onNodeWithText("Ver por qué").performClick()
-
-        composeRule.onNodeWithText("Ocultar detalle").assertExists()
         composeRule
             .onNodeWithText("Usa It's para la hora y o'clock para la hora en punto.")
             .assertExists()
+        composeRule.onNodeWithText("Respuesta correcta: It's seven o'clock").assertExists()
+        composeRule.onNodeWithText("Continuar").assertExists()
+        composeRule.onNodeWithText("Ver por qué").assertDoesNotExist()
     }
 
     @Test

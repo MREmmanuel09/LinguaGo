@@ -58,6 +58,14 @@ object LinguaTokens {
     const val ON_CORAL_STRONG_HEX = 0xFFF6F2E9
     const val ON_INFO_FILL_HEX = 0xFFF6F2E9
 
+    // Feedback de ejercicio (ADR-067): superficie y acento por estado.
+    const val FEEDBACK_SUCCESS_SURFACE_HEX = 0xFFE7F5EC
+    const val FEEDBACK_SUCCESS_EDGE_HEX = 0xFF16A34A
+    const val FEEDBACK_WARNING_SURFACE_HEX = 0xFFFCF3DF
+    const val FEEDBACK_WARNING_EDGE_HEX = 0xFFB45309
+    const val FEEDBACK_ERROR_SURFACE_HEX = 0xFFFBE9EA
+    const val FEEDBACK_ERROR_EDGE_HEX = 0xFFDC2626
+
     // Variantes oscuras de los tokens nuevos.
     const val DARK_TAN_HEX = 0xFF3B3324
     const val DARK_TAN_EDGE_HEX = 0xFF4A4030
@@ -68,6 +76,14 @@ object LinguaTokens {
     const val DARK_SHEET_WARM_SURFACE_HEX = 0xFF332A1E
     const val DARK_SHEET_TITLE_INK_HEX = 0xFFE8A87C
     const val DARK_ON_INFO_FILL_HEX = 0xFF14120E
+
+    // Feedback en modo oscuro (#0B0F0D): tintes profundos con acentos vivos.
+    const val DARK_FEEDBACK_SUCCESS_SURFACE_HEX = 0xFF0F291E
+    const val DARK_FEEDBACK_SUCCESS_EDGE_HEX = 0xFF22C55E
+    const val DARK_FEEDBACK_WARNING_SURFACE_HEX = 0xFF2A210D
+    const val DARK_FEEDBACK_WARNING_EDGE_HEX = 0xFFF59E0B
+    const val DARK_FEEDBACK_ERROR_SURFACE_HEX = 0xFF2B1114
+    const val DARK_FEEDBACK_ERROR_EDGE_HEX = 0xFFEF4444
 
     // Tintas sobre color (ADR-037): texto e iconos de estado sobre los
     // fondos tintados, con ratio WCAG AA ≥ 4.5:1 verificado por test JVM.

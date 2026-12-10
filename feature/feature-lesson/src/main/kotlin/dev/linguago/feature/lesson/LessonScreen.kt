@@ -55,7 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +101,7 @@ import dev.linguago.core.ui.feedback.LocalInteractionFeedback
 import dev.linguago.core.ui.theme.LinguaTheme
 import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -206,7 +209,6 @@ fun LessonScreen(
         onFreeSpeakSkip = viewModel::skipFreeSpeaking,
         onPlayModelAnswer = viewModel::playModelAnswer,
         onRetry = viewModel::retry,
-        onReveal = viewModel::revealAnswer,
         onAdvance = viewModel::advance,
         onRetryMistakes = viewModel::retryMistakes,
         onDismissMistakes = viewModel::cancelMistakeReview,
@@ -280,7 +282,6 @@ private fun LessonContent(
     onFreeSpeakSkip: () -> Unit,
     onPlayModelAnswer: () -> Unit,
     onRetry: () -> Unit,
-    onReveal: () -> Unit,
     onAdvance: () -> Unit,
     onRetryMistakes: () -> Unit,
     onDismissMistakes: () -> Unit,
@@ -361,7 +362,6 @@ private fun LessonContent(
                 onFreeSpeakSkip = onFreeSpeakSkip,
                 onPlayModelAnswer = onPlayModelAnswer,
                 onRetry = onRetry,
-                onReveal = onReveal,
                 onAdvance = onAdvance,
                 onPlayAudio = onPlayAudio,
                 onPlayAtSpeed = onPlayAtSpeed,
@@ -401,7 +401,6 @@ private fun ExerciseStage(
     onFreeSpeakSkip: () -> Unit,
     onPlayModelAnswer: () -> Unit,
     onRetry: () -> Unit,
-    onReveal: () -> Unit,
     onAdvance: () -> Unit,
     onPlayAudio: () -> Unit,
     onPlayAtSpeed: (Float) -> Unit,
@@ -591,7 +590,6 @@ private fun ExerciseStage(
             onSubmitTyped = onSubmitTyped,
             onSkipSpeech = onSkipSpeech,
             onRetry = onRetry,
-            onReveal = onReveal,
             onAdvance = onAdvance,
         )
     }
@@ -885,7 +883,6 @@ private fun BottomActions(
     onSubmitTyped: () -> Unit,
     onSkipSpeech: () -> Unit,
     onRetry: () -> Unit,
-    onReveal: () -> Unit,
     onAdvance: () -> Unit,
 ) {
     val animations = rememberAnimationsEnabled()
@@ -919,7 +916,6 @@ private fun BottomActions(
                 feedback = current,
                 glossary = glossary,
                 onRetry = onRetry,
-                onReveal = onReveal,
                 onAdvance = onAdvance,
             )
         } else {
@@ -951,9 +947,23 @@ private fun FeedbackPanel(
     feedback: ExerciseFeedback,
     glossary: Map<String, List<String>>,
     onRetry: () -> Unit,
-    onReveal: () -> Unit,
     onAdvance: () -> Unit,
 ) {
+    // Refuerzo háptico al aparecer: pulso corto en acierto y doble pulso
+    // suave en error (ADR-027). Sin háptica del sistema no hace nada.
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(feedback) {
+        when {
+            feedback.skipped -> Unit
+            feedback.isCorrect || feedback.voiceSecondChance ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            else -> {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                delay(HAPTIC_ERROR_GAP_MILLIS)
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        }
+    }
     if (feedback.dictationCorrections.isNotEmpty()) {
         DictationWarningPanel(
             corrections = feedback.dictationCorrections,
@@ -980,13 +990,12 @@ private fun FeedbackPanel(
         successExplanation = feedback.successExplanation,
         correctAnswer = feedback.correctAnswer?.displayText(),
         glossary = glossary,
-        retryAvailable = feedback.retryAvailable,
-        onRetry = onRetry,
-        onReveal = onReveal,
         onContinue = onAdvance,
-        onClose = onAdvance,
     )
 }
+
+/** Separación entre los dos pulsos hápticos del estado de error. */
+private const val HAPTIC_ERROR_GAP_MILLIS = 90L
 
 /**
  * Dictado aprobado con erratas: estado de advertencia ámbar. No penaliza
@@ -1005,36 +1014,45 @@ private fun DictationWarningPanel(
             modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(extended.chestGold.copy(alpha = 0.18f))
-                .border(width = 1.dp, color = extended.chestEdge.copy(alpha = 0.6f), shape = shape)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+                .background(extended.feedbackWarningSurface),
     ) {
-        Text(
-            text = "¡Bien! Revisa la ortografía:",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = extended.warningInk,
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(extended.feedbackWarningEdge),
         )
-        corrections.forEach { correction ->
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
-                text =
-                    buildAnnotatedString {
-                        append(correction.typed)
-                        append(" → ")
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                            append(correction.expected)
-                        }
-                    },
-                style = MaterialTheme.typography.bodyLarge,
+                text = "¡Bien! Revisa la ortografía:",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 color = extended.warningInk,
             )
+            corrections.forEach { correction ->
+                Text(
+                    text =
+                        buildAnnotatedString {
+                            append(correction.typed)
+                            append(" → ")
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                append(correction.expected)
+                            }
+                        },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = extended.warningInk,
+                )
+            }
+            PrimaryButton3D(
+                text = "Continuar",
+                onClick = onContinue,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        PrimaryButton3D(
-            text = "Continuar",
-            onClick = onContinue,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -1658,7 +1676,6 @@ private fun LessonScreenPreview() {
             onFreeSpeakSkip = {},
             onPlayModelAnswer = {},
             onRetry = {},
-            onReveal = {},
             onAdvance = {},
             onPlayAudio = {},
             onPlayAtSpeed = {},

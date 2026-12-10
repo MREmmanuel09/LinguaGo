@@ -3036,3 +3036,47 @@ la voz visual para que se lea como producto editorial cuidado y no como clon.
   Nunito en UI.
 - El cambio es incremental y reversible por componente; la validación
   visual final se hace en dispositivo (el entorno de CI solo compila y testea).
+
+---
+
+## ADR-067: feedback de ejercicios tri-estado y acción única
+
+- **Fecha:** 2026-12-09
+- **Estado:** Aceptada
+- **Se aplica en:** `core-ui` (tokens y `FeedbackSheet`) y `feature-lesson`
+  (`FeedbackPanel`, `DictationWarningPanel`, `VoiceRetryPanel`).
+- **Relacionado con:** ADR-027 (feedback sensorial), ADR-030 (reintentos),
+  ADR-036 (evaluación), ADR-037 (contraste AA), ADR-055, ADR-066.
+
+### Contexto
+
+«¡Correcto!» y «Revisa la respuesta» compartían casi el mismo fondo y peso
+visual: había que leer el texto para saber el resultado. En error competían
+hasta cuatro botones («Ver por qué», «Reintentar», «Ver respuesta»,
+«Continuar») y la explicación exigía un toque extra.
+
+### Decisión
+
+1. **El color distingue el estado antes que el texto.** Cada estado del
+   feedback tiene superficie y acento propios: acierto esmeralda con borde
+   superior verde de 2 dp; advertencia ámbar (dictado aprobado con erratas);
+   error carmesí con borde rojo. Los tintes oscuros son `#0F291E`/`#22C55E`,
+   `#2A210D`/`#F59E0B` y `#2B1114`/`#EF4444`; en tema claro se usan variantes
+   tintadas equivalentes.
+2. **Explicación integrada.** En error se muestran de una vez el diagnóstico,
+   la respuesta esperada y la nota cultural; desaparece el bloque
+   desplegable «Ver por qué».
+3. **Una acción por panel.** La barra inferior queda en «Continuar» para el
+   error estándar. «Reintentar» solo existe donde hay un segundo intento sin
+   penalizar (`VoiceRetryPanel`, segunda oportunidad de voz).
+4. **Refuerzo háptico.** Acierto: pulso corto (`TextHandleMove`). Error: doble
+   pulso suave separado 90 ms. Advertencia: pulso corto.
+5. **Sin bloqueo.** El avance nunca se impide (I3); el sheet se anuncia como
+   live region (I8).
+
+### Consecuencias
+
+- `FeedbackSheet` deja de exponer `retryAvailable`/`onRetry`/`onReveal`: el
+  reintento pedagógico vive en los paneles especializados.
+- La equivalencia exacta (acierto, advertencia, error) se mantiene alineada
+  con `DictationEvaluation` de la lección.

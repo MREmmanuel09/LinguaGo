@@ -283,7 +283,7 @@ private fun ReviewSection(
             selfAssessment = selfAssessment,
             enabled = enabled,
             onRate = onRate,
-            maxYes = if (missingKeyIdeas || tooFewWords) feedback?.coveredClusters ?: 0 else criteria.size,
+            maxYes = if (missingKeyIdeas || tooFewWords) feedback.coveredClusters else criteria.size,
         )
     }
 }

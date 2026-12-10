@@ -50,6 +50,18 @@ public data class LinguaExtendedColors(
     val sheetTitleInk: Color,
     /** Texto sobre píldoras slate (insignias de tarea) (ADR-055). */
     val onInfoFill: Color,
+    /** Superficie del feedback de acierto (ADR-067). */
+    val feedbackSuccessSurface: Color,
+    /** Acento del feedback de acierto (borde superior e icono) (ADR-067). */
+    val feedbackSuccessEdge: Color,
+    /** Superficie del feedback de advertencia (dictado con erratas) (ADR-067). */
+    val feedbackWarningSurface: Color,
+    /** Acento del feedback de advertencia (ADR-067). */
+    val feedbackWarningEdge: Color,
+    /** Superficie del feedback de error (ADR-067). */
+    val feedbackErrorSurface: Color,
+    /** Acento del feedback de error (borde superior e icono) (ADR-067). */
+    val feedbackErrorEdge: Color,
 )
 
 /** Paleta extendida del tema activo (ADR-026/ADR-037/ADR-055). */
@@ -76,6 +88,12 @@ public fun linguaExtendedColors(): LinguaExtendedColors {
             sheetWarmSurface = Color(LinguaTokens.DARK_SHEET_WARM_SURFACE_HEX),
             sheetTitleInk = Color(LinguaTokens.DARK_SHEET_TITLE_INK_HEX),
             onInfoFill = Color(LinguaTokens.DARK_ON_INFO_FILL_HEX),
+            feedbackSuccessSurface = Color(LinguaTokens.DARK_FEEDBACK_SUCCESS_SURFACE_HEX),
+            feedbackSuccessEdge = Color(LinguaTokens.DARK_FEEDBACK_SUCCESS_EDGE_HEX),
+            feedbackWarningSurface = Color(LinguaTokens.DARK_FEEDBACK_WARNING_SURFACE_HEX),
+            feedbackWarningEdge = Color(LinguaTokens.DARK_FEEDBACK_WARNING_EDGE_HEX),
+            feedbackErrorSurface = Color(LinguaTokens.DARK_FEEDBACK_ERROR_SURFACE_HEX),
+            feedbackErrorEdge = Color(LinguaTokens.DARK_FEEDBACK_ERROR_EDGE_HEX),
         )
     } else {
         LinguaExtendedColors(
@@ -97,6 +115,12 @@ public fun linguaExtendedColors(): LinguaExtendedColors {
             sheetWarmSurface = Color(LinguaTokens.SHEET_WARM_SURFACE_HEX),
             sheetTitleInk = Color(LinguaTokens.SHEET_TITLE_INK_HEX),
             onInfoFill = Color(LinguaTokens.ON_INFO_FILL_HEX),
+            feedbackSuccessSurface = Color(LinguaTokens.FEEDBACK_SUCCESS_SURFACE_HEX),
+            feedbackSuccessEdge = Color(LinguaTokens.FEEDBACK_SUCCESS_EDGE_HEX),
+            feedbackWarningSurface = Color(LinguaTokens.FEEDBACK_WARNING_SURFACE_HEX),
+            feedbackWarningEdge = Color(LinguaTokens.FEEDBACK_WARNING_EDGE_HEX),
+            feedbackErrorSurface = Color(LinguaTokens.FEEDBACK_ERROR_SURFACE_HEX),
+            feedbackErrorEdge = Color(LinguaTokens.FEEDBACK_ERROR_EDGE_HEX),
         )
     }
 }
