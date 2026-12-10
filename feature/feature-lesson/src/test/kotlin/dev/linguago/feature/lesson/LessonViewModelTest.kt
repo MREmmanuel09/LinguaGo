@@ -28,6 +28,7 @@ import dev.linguago.core.domain.model.LessonSession
 import dev.linguago.core.domain.model.StreakState
 import dev.linguago.core.domain.model.SyncSnapshot
 import dev.linguago.core.domain.model.WordProgress
+import dev.linguago.core.domain.repository.HeartsRepository
 import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.repository.ReviewRepository
 import dev.linguago.core.domain.usecase.AnswerOutcome
@@ -431,6 +432,98 @@ class LessonViewModelTest {
     }
 
     @Test
+    fun `la regeneracion externa no altera los corazones de la sesion`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(speakRepeat("e1", "one")), hearts = hearts, stt = stt)
+
+        // El repositorio regenera vidas en segundo plano.
+        hearts.state.value = hearts.state.value.copy(hearts = 8)
+        assertEquals(5, viewModel.uiState.value.hearts)
+
+        // Un fallo real baja exactamente una vida, no salta al valor del repo.
+        stt.transcript = "zzz"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+
+        assertEquals(4, viewModel.uiState.value.hearts)
+    }
+
+    @Test
+    fun `aciertos mas errores u omisiones suman el total de la leccion`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel =
+            viewModel(
+                lesson =
+                    lessonWith(
+                        speakRepeat("e1", "one"),
+                        speakRepeat("e2", "two"),
+                        speakRepeat("e3", "three"),
+                    ),
+                hearts = hearts,
+                stt = stt,
+            )
+
+        stt.transcript = "one"
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+        stt.transcript = "zzz"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+        viewModel.skipSpeech()
+        viewModel.advance()
+
+        val state = viewModel.uiState.value
+        assertEquals(3, state.totalExercises)
+        assertEquals(1, state.correctCount)
+        assertTrue(
+            LessonScoring.countsConsistent(
+                totalExercises = state.totalExercises,
+                firstTryCorrect = state.correctCount,
+                missedOrSkipped = LessonScoring.missedOrSkipped(state.totalExercises, state.correctCount),
+            ),
+        )
+        // Solo el fallo costó una vida; la omisión fue gratis.
+        assertEquals(4, state.hearts)
+    }
+
+    @Test
+    fun `la produccion oral en revision no se auto-omite y abre en escrito`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(speakRepeat("e1", "one"), freeSpeaking("e2")),
+                hearts = hearts,
+                stt = stt,
+            )
+
+        viewModel.skipSpeech()
+        viewModel.advance()
+        assertEquals(1, viewModel.uiState.value.index)
+
+        viewModel.updateFreeSpeakingText("I liked it")
+        viewModel.submitWrittenFreeSpeaking()
+        viewModel.rateFreeSpeaking(0, 2)
+        viewModel.rateFreeSpeaking(1, 2)
+        viewModel.rateFreeSpeaking(2, 2)
+        viewModel.submitFreeSpeaking()
+        viewModel.advance()
+        viewModel.retryMistakes()
+
+        val state = viewModel.uiState.value
+        assertEquals(0, state.index)
+        assertNull(state.feedback)
+        assertTrue(state.freeSpeakingWritten)
+        // Solo se omitió e1: la producción oral no se auto-omite.
+        assertEquals(1, state.skippedCount)
+    }
+
+    @Test
     fun `editar respuesta conserva el texto escrito`() {
         val hearts = FakeHearts(initial = 5)
         val stt = FakeSttEngine()
@@ -662,6 +755,7 @@ class LessonViewModelTest {
             sttEngine = stt,
             reviewRepository = review,
             progressRepository = progress,
+            heartsRepository = FakeHeartsRepository(hearts),
         )
 
     private fun course(): Course =
@@ -692,6 +786,29 @@ class LessonViewModelTest {
 
         fun recover() {
             state.value = state.value.copy(hearts = (state.value.hearts + 1).coerceAtMost(HEARTS_MAX))
+        }
+    }
+
+    private class FakeHeartsRepository(
+        private val hearts: FakeHearts,
+    ) : HeartsRepository {
+        override fun observe(): Flow<HeartsState> = hearts.state
+
+        override suspend fun current(): Result<HeartsState> = Result.success(hearts.state.value)
+
+        override suspend fun consume(): Result<HeartsState> {
+            hearts.consume()
+            return Result.success(hearts.state.value)
+        }
+
+        override suspend fun refill(): Result<HeartsState> {
+            hearts.state.value = hearts.state.value.copy(hearts = HEARTS_MAX)
+            return Result.success(hearts.state.value)
+        }
+
+        override suspend fun recoverOne(): Result<HeartsState> {
+            hearts.recover()
+            return Result.success(hearts.state.value)
         }
     }
 

@@ -95,6 +95,21 @@ class LessonScoringTest {
     }
 
     @Test
+    fun `aciertos mas errores u omisiones siempre suman el total`() {
+        // 9 ejercicios: 4 aciertos a la primera, 5 fallos/omisiones.
+        assertEquals(5, LessonScoring.missedOrSkipped(totalExercises = 9, firstTryCorrect = 4))
+        assertTrue(
+            LessonScoring.countsConsistent(
+                totalExercises = 9,
+                firstTryCorrect = 4,
+                missedOrSkipped = LessonScoring.missedOrSkipped(9, 4),
+            ),
+        )
+        assertTrue(LessonScoring.countsConsistent(9, 1, LessonScoring.missedOrSkipped(9, 1)))
+        assertTrue(LessonScoring.countsConsistent(0, 0, LessonScoring.missedOrSkipped(0, 0)))
+    }
+
+    @Test
     fun `sin ejercicios la precision es cero`() {
         assertEquals(0f, LessonScoring.calculateAccuracy(0, 0, 0), 0f)
         assertEquals(1f, LessonScoring.calculateAccuracy(2, 9, 9), 0f)

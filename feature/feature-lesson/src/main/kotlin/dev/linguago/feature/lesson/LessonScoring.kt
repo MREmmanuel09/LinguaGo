@@ -38,6 +38,25 @@ object LessonScoring {
     /** `true` si la precisión alcanza [MIN_PASS_ACCURACY]. */
     fun isLessonPassed(accuracy: Float): Boolean = accuracy >= MIN_PASS_ACCURACY
 
+    /**
+     * Ejercicios no superados a la primera: fallos de la ronda inicial más los
+     * omitidos sin aprobar. Cierra la invariante con [countsConsistent].
+     */
+    fun missedOrSkipped(
+        totalExercises: Int,
+        firstTryCorrect: Int,
+    ): Int = (totalExercises - firstTryCorrect).coerceAtLeast(0)
+
+    /**
+     * Invariante del resumen: `aciertos + errores/omisiones == total`. Evita
+     * que la tabla del cierre pierda ejercicios omitidos o repasados.
+     */
+    fun countsConsistent(
+        totalExercises: Int,
+        firstTryCorrect: Int,
+        missedOrSkipped: Int,
+    ): Boolean = firstTryCorrect + missedOrSkipped == totalExercises
+
     fun score(
         total: Int,
         correct: Int,

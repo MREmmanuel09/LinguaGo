@@ -319,8 +319,9 @@ private fun LessonContent(
         uiState.finished ->
             RewardSheet(
                 xpEarned = uiState.earnedXp,
-                correct = uiState.score.correct,
-                incorrect = uiState.score.incorrect,
+                // Conteo exacto: aciertos + errores/omisiones = total real.
+                correct = uiState.correctCount,
+                incorrect = LessonScoring.missedOrSkipped(uiState.totalExercises, uiState.correctCount),
                 percentage = (uiState.accuracy * 100).roundToInt(),
                 passed = uiState.passed,
                 onRetry = onRetakeLesson,

@@ -27,6 +27,7 @@ import dev.linguago.core.domain.model.GrammarPoint
 import dev.linguago.core.domain.model.Language
 import dev.linguago.core.domain.model.LessonId
 import dev.linguago.core.domain.model.LessonSession
+import dev.linguago.core.domain.repository.HeartsRepository
 import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.repository.ReviewRepository
 import dev.linguago.core.domain.usecase.CompleteLessonUseCase
@@ -258,6 +259,7 @@ class LessonViewModel
         private val observeHeartsUseCase: ObserveHeartsUseCase,
         private val recoverHeartUseCase: RecoverHeartUseCase,
         private val consumeHeartUseCase: ConsumeHeartUseCase,
+        private val heartsRepository: HeartsRepository,
         private val ttsEngine: TtsEngine,
         private val sttEngine: SttEngine,
         private val reviewRepository: ReviewRepository,
@@ -279,17 +281,22 @@ class LessonViewModel
         private val gradedExercises = mutableSetOf<String>()
         private val correctedMistakes = mutableSetOf<String>()
         private val requeuedMistakes = mutableSetOf<String>()
+
+        /** Vidas de la sesión: solo cambian por acciones explícitas de la lección. */
+        private var sessionHearts: Int = HEARTS_MAX
+
+        /** `true` mientras la lección corre: ignora la regeneración pasiva del flujo. */
+        private var sessionActive: Boolean = false
         private var finishing = false
 
         init {
             viewModelScope.launch {
                 observeHeartsUseCase().collect { hearts ->
                     _uiState.update { state ->
-                        // Durante la sesión activa se ignora la regeneración
-                        // pasiva (solo baja si el repositorio baja): el HUD no
-                        // debe subir solo entre respuestas. La recuperación por
-                        // racha se aplica explícita en maybeRecoverHeart().
-                        state.copy(hearts = minOf(state.hearts, hearts.hearts))
+                        // Con la lección activa no se sobrescriben los corazones:
+                        // la regeneración pasiva por tiempo no entra al HUD. Solo
+                        // cambian por -1 al fallar o +1 al recuperar por racha.
+                        if (sessionActive) state else state.copy(hearts = hearts.hearts)
                     }
                 }
             }
@@ -966,6 +973,7 @@ class LessonViewModel
          */
         fun cancelMistakeReview() {
             if (_uiState.value.mistakes.isEmpty()) return
+            sessionActive = false
             _uiState.update {
                 it.copy(
                     showMistakeReview = false,
@@ -1050,10 +1058,17 @@ class LessonViewModel
             _uiState.update { it.copy(briefVisible = true) }
         }
 
-        private fun startLesson(session: LessonSession) {
+        private suspend fun startLesson(session: LessonSession) {
             this.session = session
             val language = session.course.toLanguage
             targetLanguage = language
+            // Punto de partida explícito de las vidas de la sesión.
+            sessionHearts =
+                when (val hearts = heartsRepository.current()) {
+                    is Result.Success -> hearts.value.hearts
+                    is Result.Error -> _uiState.value.hearts
+                }
+            sessionActive = true
             val brief = LessonBriefBuilder.build(session.lesson)
             // Opciones en orden aleatorio en cada intento: el contenido trae
             // casi siempre la correcta primero (MultipleChoice 100%) y así se
@@ -1115,6 +1130,7 @@ class LessonViewModel
                     mistakesCorrected = restoredCorrected,
                     audioAvailable = ttsEngine.isReadyFor(language),
                     speechAvailable = sttEngine.isReadyFor(language),
+                    hearts = sessionHearts,
                 )
             }
             prepareExercise(restoredIndex)
@@ -1368,6 +1384,7 @@ class LessonViewModel
                         // vuelve a fallar tras el re-encolado, se avanza.
                         val requeueNow =
                             correction &&
+                                !skipped &&
                                 !isCorrect &&
                                 !voiceSecondChance &&
                                 requeuedMistakes.add(exercise.id.value)
@@ -1380,13 +1397,16 @@ class LessonViewModel
                             } else {
                                 gradedExercises.add(exercise.id.value)
                             }
+                        val consumed = shouldConsumeHeart && !isCorrect
+                        if (consumed && !correction) {
+                            sessionHearts = (sessionHearts - 1).coerceAtLeast(0)
+                        }
                         val cultural = session?.let { CulturalNoteMatcher.noteFor(it.lesson, exercise) }
                         _uiState.update { current ->
                             val awardXp =
                                 !skipped &&
                                     !correction &&
                                     RetryPolicy.shouldAwardXp(isCorrect, current.xpAwardedForExercise)
-                            val consumed = shouldConsumeHeart && !isCorrect
                             val canRetry =
                                 !skipped &&
                                     !correction &&
@@ -1465,7 +1485,7 @@ class LessonViewModel
                                     current.xpAwardedForExercise || (isCorrect && !skipped),
                                 // La remediación no toca corazones (ni cobros ni
                                 // incrementos fantasma por regeneración).
-                                hearts = if (correction) current.hearts else outcome.hearts?.hearts ?: current.hearts,
+                                hearts = if (correction) current.hearts else sessionHearts,
                                 exercises =
                                     if (requeueNow) {
                                         current.exercises + exercise
@@ -1488,7 +1508,7 @@ class LessonViewModel
                                     } else {
                                         current.mistakes
                                     },
-                                lessonCancelled = outcome.lessonCancelled,
+                                lessonCancelled = outcome.lessonCancelled || (consumed && !correction && sessionHearts == 0),
                                 answerLocked = true,
                                 submitting = false,
                                 heartConsumedForExercise = current.heartConsumedForExercise || consumed,
@@ -1503,6 +1523,8 @@ class LessonViewModel
                         }
                         maybeRecoverHeart()
                         persistSession(_uiState.value)
+                        // En revisión, omitir no deja un banner: pasa al siguiente.
+                        if (skipped && correction) advance()
                         if (!correction && !skipped && exercise is Exercise.FreeSpeakingPrompt) {
                             recordSpeakingMetrics(answer)
                         }
@@ -1575,9 +1597,10 @@ class LessonViewModel
             if (!ComboRules.shouldRecoverHeart(state.combo, state.hearts, HEARTS_MAX)) return
             val hearts = recoverHeartUseCase()
             if (hearts is Result.Success) {
+                sessionHearts = (sessionHearts + 1).coerceAtMost(HEARTS_MAX)
                 _uiState.update {
                     it.copy(
-                        hearts = hearts.value.hearts,
+                        hearts = sessionHearts,
                         heartRecoveredPulse = it.heartRecoveredPulse + 1,
                     )
                 }
@@ -1638,6 +1661,7 @@ class LessonViewModel
             val state = _uiState.value
             if (finishing || state.lessonCancelled || state.finished) return
             finishing = true
+            sessionActive = false
             val accuracy =
                 LessonScoring.calculateAccuracy(
                     totalExercises = (state.totalExercises - state.skippedCount).coerceAtLeast(0),
