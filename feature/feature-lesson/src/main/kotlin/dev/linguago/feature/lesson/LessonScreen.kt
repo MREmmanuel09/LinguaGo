@@ -196,7 +196,6 @@ fun LessonScreen(
         onSubmitTokens = viewModel::submitTokens,
         onMatchLeft = viewModel::selectLeft,
         onMatchRight = viewModel::selectRight,
-        onSubmitPairs = viewModel::submitMatchedPairs,
         onFillCloze = viewModel::fillClozeBlank,
         onClearCloze = viewModel::clearClozeBlank,
         onSubmitCloze = viewModel::submitCloze,
@@ -271,7 +270,6 @@ private fun LessonContent(
     onSubmitTokens: () -> Unit,
     onMatchLeft: (Int) -> Unit,
     onMatchRight: (Int) -> Unit,
-    onSubmitPairs: () -> Unit,
     onFillCloze: (String, String) -> Unit,
     onClearCloze: (String) -> Unit,
     onSubmitCloze: () -> Unit,
@@ -356,7 +354,6 @@ private fun LessonContent(
                 onSubmitTokens = onSubmitTokens,
                 onMatchLeft = onMatchLeft,
                 onMatchRight = onMatchRight,
-                onSubmitPairs = onSubmitPairs,
                 onFillCloze = onFillCloze,
                 onClearCloze = onClearCloze,
                 onSubmitCloze = onSubmitCloze,
@@ -397,7 +394,6 @@ private fun ExerciseStage(
     onSubmitTokens: () -> Unit,
     onMatchLeft: (Int) -> Unit,
     onMatchRight: (Int) -> Unit,
-    onSubmitPairs: () -> Unit,
     onFillCloze: (String, String) -> Unit,
     onClearCloze: (String) -> Unit,
     onSubmitCloze: () -> Unit,
@@ -428,12 +424,6 @@ private fun ExerciseStage(
 ) {
     val colors = MaterialTheme.colorScheme
     val exercise = uiState.exercises.getOrNull(uiState.index) ?: return
-    val totalPairs =
-        when (exercise) {
-            is Exercise.MatchPairs -> exercise.pairs.size
-            is Exercise.SemanticMatch -> exercise.pairs.size
-            else -> 0
-        }
     val freeSpeakingComplete =
         exercise is Exercise.FreeSpeakingPrompt &&
             uiState.freeSpeaking.transcript != null &&
@@ -598,7 +588,6 @@ private fun ExerciseStage(
             selectedOption = uiState.selectedOption,
             chosenCount = uiState.chosenTokens.size,
             listening = uiState.listening,
-            pairsComplete = totalPairs > 0 && uiState.matched.size == totalPairs,
             clozeComplete =
                 exercise is Exercise.ClozeDragDrop &&
                     exercise.blanks.isNotEmpty() &&
@@ -610,7 +599,6 @@ private fun ExerciseStage(
             glossary = uiState.glossary,
             onSubmitSelection = onSubmitSelection,
             onSubmitTokens = onSubmitTokens,
-            onSubmitPairs = onSubmitPairs,
             onSubmitCloze = onSubmitCloze,
             onSubmitFreeSpeaking = onSubmitFreeSpeaking,
             onSubmitTyped = onSubmitTyped,
@@ -904,7 +892,6 @@ private fun BottomActions(
     selectedOption: Int?,
     chosenCount: Int,
     listening: Boolean,
-    pairsComplete: Boolean,
     clozeComplete: Boolean,
     freeSpeakingReady: Boolean,
     freeSpeakingComplete: Boolean,
@@ -912,7 +899,6 @@ private fun BottomActions(
     glossary: Map<String, List<String>>,
     onSubmitSelection: () -> Unit,
     onSubmitTokens: () -> Unit,
-    onSubmitPairs: () -> Unit,
     onSubmitCloze: () -> Unit,
     onSubmitFreeSpeaking: () -> Unit,
     onSubmitTyped: () -> Unit,
@@ -959,14 +945,12 @@ private fun BottomActions(
                 selectedOption = selectedOption,
                 chosenCount = chosenCount,
                 listening = listening,
-                pairsComplete = pairsComplete,
                 clozeComplete = clozeComplete,
                 freeSpeakingReady = freeSpeakingReady,
                 freeSpeakingComplete = freeSpeakingComplete,
                 typedTextReady = typedTextReady,
                 onSubmitSelection = onSubmitSelection,
                 onSubmitTokens = onSubmitTokens,
-                onSubmitPairs = onSubmitPairs,
                 onSubmitCloze = onSubmitCloze,
                 onSubmitFreeSpeaking = onSubmitFreeSpeaking,
                 onSubmitTyped = onSubmitTyped,
@@ -1223,14 +1207,12 @@ private fun ActionButtons(
     selectedOption: Int?,
     chosenCount: Int,
     listening: Boolean,
-    pairsComplete: Boolean,
     clozeComplete: Boolean,
     freeSpeakingReady: Boolean,
     freeSpeakingComplete: Boolean,
     typedTextReady: Boolean,
     onSubmitSelection: () -> Unit,
     onSubmitTokens: () -> Unit,
-    onSubmitPairs: () -> Unit,
     onSubmitCloze: () -> Unit,
     onSubmitFreeSpeaking: () -> Unit,
     onSubmitTyped: () -> Unit,
@@ -1255,13 +1237,6 @@ private fun ActionButtons(
                 text = "Comprobar",
                 onClick = onSubmitTokens,
                 enabled = chosenCount > 0,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        exercise is Exercise.MatchPairs || exercise is Exercise.SemanticMatch ->
-            PrimaryButton3D(
-                text = "Comprobar",
-                onClick = onSubmitPairs,
-                enabled = pairsComplete,
                 modifier = Modifier.fillMaxWidth(),
             )
         exercise is Exercise.ClozeDragDrop ->
@@ -1774,7 +1749,6 @@ private fun LessonScreenPreview() {
             onSubmitTokens = {},
             onMatchLeft = {},
             onMatchRight = {},
-            onSubmitPairs = {},
             onFillCloze = { _, _ -> },
             onClearCloze = {},
             onSubmitCloze = {},

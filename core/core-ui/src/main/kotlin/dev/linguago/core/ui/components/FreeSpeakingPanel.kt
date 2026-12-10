@@ -157,7 +157,8 @@ private fun RecordingSection(
     RecordingChronometer(startedAtMillis = startedAtMillis)
     VoiceWaveIndicator(
         active = true,
-        bars = 16,
+        bars = 24,
+        // RMS vivo de SpeechCapture: 0f explícito (silencio) también modula.
         level = waveform.lastOrNull() ?: 0f,
         contentDescription = "Nivel de voz capturado por el micrófono",
         modifier = Modifier.fillMaxWidth().height(48.dp),

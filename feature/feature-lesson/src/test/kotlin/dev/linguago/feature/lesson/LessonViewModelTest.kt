@@ -431,6 +431,30 @@ class LessonViewModelTest {
     }
 
     @Test
+    fun `completar todos los pares muestra el feedback verde`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(matchPairs("m1", listOf("a" to "1", "b" to "2", "c" to "3"))),
+                hearts = hearts,
+                stt = stt,
+            )
+
+        viewModel.selectLeft(0)
+        viewModel.selectRight(0)
+        viewModel.selectLeft(1)
+        viewModel.selectRight(1)
+        viewModel.selectLeft(2)
+        viewModel.selectRight(2)
+
+        val state = viewModel.uiState.value
+        assertEquals(3, state.matched.size)
+        assertNotNull(state.feedback)
+        assertTrue(state.feedback?.isCorrect == true)
+    }
+
+    @Test
     fun `la revision no re-encola dos veces el mismo ejercicio`() {
         val hearts = FakeHearts(initial = 5)
         val stt = FakeSttEngine()

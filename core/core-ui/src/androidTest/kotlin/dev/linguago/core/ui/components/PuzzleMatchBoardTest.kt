@@ -74,6 +74,17 @@ class PuzzleMatchBoardTest {
     }
 
     @Test
+    fun todos_los_pares_resueltos_quedan_bloqueados_en_verde() {
+        board(matched = mapOf(0 to 0, 1 to 1, 2 to 2))
+
+        listOf("hola", "adiós", "gracias").forEach { word ->
+            compose
+                .onNodeWithText(word)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Pareja correcta"))
+        }
+    }
+
+    @Test
     fun un_fallo_muestra_error_y_no_borra_los_pares_acertados() {
         board(
             selectedLeft = 2,

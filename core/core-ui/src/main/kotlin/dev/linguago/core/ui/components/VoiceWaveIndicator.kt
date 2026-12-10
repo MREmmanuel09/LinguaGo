@@ -41,12 +41,14 @@ public fun VoiceWaveIndicator(
     modifier: Modifier = Modifier,
     bars: Int = 12,
     progress: Float = 0f,
-    level: Float = 0f,
+    level: Float? = null,
     contentDescription: String = if (active) "Reproduciendo audio" else "Audio inactivo",
 ) {
     val animations = rememberAnimationsEnabled()
+    // Nivel RMS suavizado: con `level` no nulo (micrófono) la altura responde
+    // a la voz en tiempo real; con nulo (reproducción TTS) manda la onda.
     val smoothedLevel by animateFloatAsState(
-        targetValue = level.coerceIn(0f, 1f),
+        targetValue = (level ?: 0f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = LEVEL_SMOOTHING_MILLIS),
         label = "voiceLevel",
     )
@@ -84,8 +86,14 @@ public fun VoiceWaveIndicator(
                     !animations -> 0.35f + 0.35f * (index % 3) / 2f
                     else -> 0.3f + 0.4f * ((sin(phase + index * 0.7f) + 1f) / 2f)
                 }
-            val amplitude = maxOf(wave, if (active) smoothedLevel else 0f)
-            val barHeight = minHeight + amplitude * (maxHeight - minHeight)
+            val amplitude =
+                if (level != null) {
+                    // La voz modula todas las barras conservando la forma de onda.
+                    (MIN_LEVEL_SCALE + (1f - MIN_LEVEL_SCALE) * smoothedLevel) * (0.5f + 0.5f * wave)
+                } else {
+                    wave
+                }
+            val barHeight = minHeight + amplitude.coerceIn(0f, 1f) * (maxHeight - minHeight)
             val played = (index + 1f) / count <= playedFraction
             val x = index * slot + (slot - barWidth) / 2f
             drawRoundRect(
@@ -99,3 +107,4 @@ public fun VoiceWaveIndicator(
 }
 
 private const val LEVEL_SMOOTHING_MILLIS = 120
+private const val MIN_LEVEL_SCALE = 0.15f

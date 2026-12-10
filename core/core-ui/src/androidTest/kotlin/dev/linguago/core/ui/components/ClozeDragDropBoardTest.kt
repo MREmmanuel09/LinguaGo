@@ -48,6 +48,29 @@ class ClozeDragDropBoardTest {
     }
 
     @Test
+    fun la_frase_se_renderiza_como_oracion_continua_inline() {
+        compose.setContent {
+            LinguaTheme {
+                ClozeDragDropBoard(
+                    segments = segments,
+                    options = listOf("reschedule", "cancel"),
+                    filled = emptyMap(),
+                    onAssign = { _, _ -> },
+                    onClearBlank = {},
+                    touchExplorationOverride = true,
+                )
+            }
+        }
+
+        // Cada palabra es un ítem inline del mismo flujo, no un bloque aparte.
+        compose.onNodeWithText("Deberíamos").assertIsDisplayed()
+        compose.onNodeWithText("reunión").assertIsDisplayed()
+        compose.onNodeWithText("informe.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Hueco 1, activo, vacío").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Hueco 2, vacío").assertIsDisplayed()
+    }
+
+    @Test
     fun tap_en_hueco_lleno_libera_la_ficha_y_lo_deja_activo() {
         val filled = mutableStateOf<Map<String, String>>(mapOf("b1" to "reschedule", "b2" to "cancel"))
 

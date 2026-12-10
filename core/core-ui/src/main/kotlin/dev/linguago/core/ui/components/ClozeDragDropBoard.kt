@@ -88,6 +88,7 @@ public fun ClozeDragDropBoard(
             segments.filterIsInstance<ClozeSegment.BlankReference>().map { it.id }
         }
     val blankNumbers = remember(blankIds) { blankIds.withIndex().associate { (index, id) -> id to index + 1 } }
+    val inlineItems = remember(segments) { segments.toInlineItems() }
     var activeBlankIndex by remember(blankIds) { mutableIntStateOf(firstEmptyBlankIndex(blankIds, filled)) }
     // Re-sincroniza tras cada cambio de `filled` (tap, drag o limpieza externa):
     // el hueco activo siempre apunta a uno vacío mientras queden huecos.
@@ -106,33 +107,37 @@ public fun ClozeDragDropBoard(
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // La frase se pinta como un único flujo continuo: palabras y huecos
+        // son ítems inline del mismo FlowRow, así el texto envuelve de forma
+        // natural y el hueco nunca deja un pronombre huérfano en otra línea.
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            segments.forEach { segment ->
-                when (segment) {
-                    is ClozeSegment.Text ->
+            inlineItems.forEach { item ->
+                when (item) {
+                    is ClozeInline.Word ->
                         WordGlossaryText(
-                            text = segment.value,
+                            text = item.text,
                             glossary = glossary,
                             style = MaterialTheme.typography.bodyLarge,
                             color = colors.onBackground,
                         )
-                    is ClozeSegment.BlankReference ->
+                    is ClozeInline.Blank ->
                         ClozeBlankSlot(
-                            number = blankNumbers[segment.id] ?: 0,
-                            option = filled[segment.id],
+                            number = blankNumbers[item.id] ?: 0,
+                            option = filled[item.id],
                             // Durante el arrastre manda el hueco bajo el puntero:
                             // un único resaltado fuerte en todo momento.
-                            active = blankNumbers[segment.id]?.minus(1) == activeBlankIndex && drag.dragging == null,
-                            isTarget = drag.target == segment.id,
+                            active = blankNumbers[item.id]?.minus(1) == activeBlankIndex && drag.dragging == null,
+                            isTarget = drag.target == item.id,
                             enabled = enabled,
-                            register = { coordinates -> drag.blankCoords[segment.id] = coordinates },
+                            register = { coordinates -> drag.blankCoords[item.id] = coordinates },
                             onClick = {
-                                if (filled[segment.id] != null) onClearBlank(segment.id)
-                                blankNumbers[segment.id]?.let { activeBlankIndex = it - 1 }
+                                if (filled[item.id] != null) onClearBlank(item.id)
+                                blankNumbers[item.id]?.let { activeBlankIndex = it - 1 }
                             },
                         )
                 }
@@ -166,6 +171,35 @@ public fun ClozeDragDropBoard(
         )
     }
 }
+
+/** Ítem inline del pasaje: palabra de texto o hueco interactivo. */
+private sealed interface ClozeInline {
+    data class Word(
+        val text: String,
+    ) : ClozeInline
+
+    data class Blank(
+        val id: String,
+    ) : ClozeInline
+}
+
+/** Aplana el pasaje en ítems inline conservando el orden de la oración. */
+private fun List<ClozeSegment>.toInlineItems(): List<ClozeInline> =
+    flatMap { segment ->
+        when (segment) {
+            is ClozeSegment.Text ->
+                segment.value
+                    .split(WHITESPACE)
+                    .filter { word -> word.isNotBlank() }
+                    .map { word -> ClozeInline.Word(word) }
+            is ClozeSegment.BlankReference -> listOf(ClozeInline.Blank(segment.id))
+        }
+    }
+
+/** Altura compacta del hueco para no romper la línea de texto. */
+private const val BLANK_HEIGHT_DP = 36
+
+private val WHITESPACE = Regex("\\s+")
 
 /** Estados efímeros del gesto de arrastre; sin lógica de negocio. */
 private class ClozeDragState {
@@ -221,8 +255,8 @@ private fun ClozeBlankSlot(
         modifier =
             Modifier
                 .onGloballyPositioned { coordinates -> register(coordinates) }
-                .widthIn(min = 56.dp)
-                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp)
+                .heightIn(min = BLANK_HEIGHT_DP.dp)
                 .clip(shape)
                 .border(
                     width = if (highlighted) 2.dp else 1.dp,
@@ -239,7 +273,7 @@ private fun ClozeBlankSlot(
                     role = Role.Button
                     selected = active
                     contentDescription = description
-                }.padding(horizontal = 12.dp, vertical = 12.dp),
+                }.padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
