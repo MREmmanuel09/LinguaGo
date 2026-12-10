@@ -6,6 +6,40 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.8.1] - 2026-12-10
+
+### Añadido
+
+- **Glosario español→inglés para el long-press:** índice inverso de formas
+  conjugadas, género y locuciones (`voy → go`, `solía → used to`,
+  `rara vez → rarely`, `estábamos → we were`, `banda → band`,
+  `concierto(s)`, `puertas → doors`, `abrieron → opened`), con búsqueda
+  tolerante a tildes y terminaciones `-o/-a/-os/-as`.
+
+### Cambiado
+
+- **Producción oral en modo escrito:** la tarjeta muestra «Tu respuesta» sin
+  duración ni ritmo, la autoevaluación se refiere a tu respuesta y «Editar
+  respuesta» conserva el texto y devuelve el foco.
+- **Ideas clave e gramática B1:** detección por grupos léxicos (contexto
+  pasado, evento, reacción) y etiquetas reales (past continuous solo si
+  convive con pasado simple, causa, `used to`, opinión, contraste…).
+- **Cierre de parejas:** pausa de 350 ms antes del feedback verde para ver el
+  último par cerrarse.
+
+### Corregido
+
+- **Corazones estables durante la lección:** la regeneración pasiva ya no
+  sube el HUD; solo cambian por un fallo o por recuperación de racha.
+- **Conteo exacto del resumen:** aciertos + errores/omisiones suman el total
+  real de ejercicios.
+- **Revisión de errores limpia:** sin auto-saltos ni banner «Ejercicio
+  omitido»; un solo re-encolado por ejercicio.
+- **Última palabra del dictado:** al detener la grabación se drenan 450 ms de
+  audio, se inyectan 250 ms de silencio y después se pide el `finalResult`.
+- **Transcripción visible:** el contenido se desplaza al aparecer el sheet de
+  feedback.
+
 ## [3.8.0] - 2026-12-10
 
 ### Añadido
