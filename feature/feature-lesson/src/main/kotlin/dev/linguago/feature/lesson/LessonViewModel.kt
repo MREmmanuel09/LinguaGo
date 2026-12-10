@@ -63,6 +63,8 @@ data class ExerciseFeedback(
      * neutro, sin penalización visual, de combo ni de nota.
      */
     val skipped: Boolean = false,
+    /** Erratas perdonadas en un dictado aprobado; vacío en el resto. */
+    val dictationCorrections: List<WordCorrection> = emptyList(),
 )
 
 /**
@@ -972,8 +974,21 @@ class LessonViewModel
             if (state.feedback != null || state.answerLocked || state.submitting) return
             val exercise = state.exercises.getOrNull(state.index) ?: return
             val correction = state.correctingMistakes
+            // Dictado (ListenType): tres niveles con tolerancia a erratas de
+            // dedo. Una advertencia de ortografía cuenta como aprobado y no
+            // pide corazón.
+            val dictation =
+                if (exercise is Exercise.ListenType && answer is ExerciseAnswer.TypedText) {
+                    DictationRules.evaluate(answer.text, exercise.transcription)
+                } else {
+                    null
+                }
+            val dictationApproved =
+                dictation is DictationEvaluation.Exact ||
+                    dictation is DictationEvaluation.AcceptedWithTypoWarning
             val shouldConsumeHeart =
                 !correction &&
+                    !dictationApproved &&
                     RetryPolicy.shouldRequestHeartConsumption(consumeHeart, state.heartConsumedForExercise)
             _uiState.update { it.copy(submitting = true, answerLocked = true) }
             viewModelScope.launch {
@@ -981,26 +996,29 @@ class LessonViewModel
                     is Result.Success -> {
                         val outcome = result.value
                         val grading = outcome.grading
+                        // El dictado aprobado por tolerancia manda sobre el
+                        // veredicto binario del grader.
+                        val isCorrect = grading.isCorrect || dictationApproved
                         val firstGrading = gradedExercises.add(exercise.id.value)
                         val cultural = session?.let { CulturalNoteMatcher.noteFor(it.lesson, exercise) }
                         _uiState.update { current ->
                             val awardXp =
                                 !skipped &&
                                     !correction &&
-                                    RetryPolicy.shouldAwardXp(grading.isCorrect, current.xpAwardedForExercise)
-                            val consumed = shouldConsumeHeart && !grading.isCorrect
+                                    RetryPolicy.shouldAwardXp(isCorrect, current.xpAwardedForExercise)
+                            val consumed = shouldConsumeHeart && !isCorrect
                             val canRetry =
                                 !skipped &&
                                     RetryPolicy.canRetry(
                                         exercise = exercise,
-                                        isCorrect = grading.isCorrect,
+                                        isCorrect = isCorrect,
                                         retryCount = current.retryCount,
                                         allowRetry = allowRetry,
                                     )
                             val effects =
                                 LessonAnswerRules.effects(
                                     skipped = skipped,
-                                    isCorrect = grading.isCorrect,
+                                    isCorrect = isCorrect,
                                     firstGrading = firstGrading,
                                     combo = current.combo,
                                 )
@@ -1009,8 +1027,8 @@ class LessonViewModel
                             current.copy(
                                 feedback =
                                     ExerciseFeedback(
-                                        isCorrect = grading.isCorrect,
-                                        diagnostic = if (skipped) null else grading.diagnosticFeedback,
+                                        isCorrect = isCorrect,
+                                        diagnostic = if (skipped || dictationApproved) null else grading.diagnosticFeedback,
                                         idiom = cultural?.idiom,
                                         culturalNote = cultural?.note,
                                         successExplanation =
@@ -1028,12 +1046,16 @@ class LessonViewModel
                                                 exercise.answerKey()
                                             },
                                         retryAvailable = canRetry,
-                                        nearMiss = grading.nearMiss,
+                                        nearMiss = grading.nearMiss && !dictationApproved,
                                         skipped = skipped,
+                                        dictationCorrections =
+                                            (dictation as? DictationEvaluation.AcceptedWithTypoWarning)
+                                                ?.corrections
+                                                .orEmpty(),
                                     ),
                                 earnedXp = LessonScoring.awardXp(current.earnedXp, awardXp),
                                 xpAwardedForExercise =
-                                    current.xpAwardedForExercise || (grading.isCorrect && !skipped),
+                                    current.xpAwardedForExercise || (isCorrect && !skipped),
                                 hearts = outcome.hearts?.hearts ?: current.hearts,
                                 combo = effects.nextCombo,
                                 correctCount = current.correctCount + effects.correctDelta,

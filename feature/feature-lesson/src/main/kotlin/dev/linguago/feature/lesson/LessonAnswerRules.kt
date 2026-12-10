@@ -1,5 +1,116 @@
 package dev.linguago.feature.lesson
 
+/** Corrección de una palabra en un dictado aprobado con advertencia. */
+public data class WordCorrection(
+    public val typed: String,
+    public val expected: String,
+)
+
+/**
+ * Resultado de un dictado escrito en tres niveles: acierto pleno, aprobado
+ * con erratas de dedo (sin coste) o fallo real.
+ */
+public sealed interface DictationEvaluation {
+    /** Coincidencia exacta tras normalizar: acierto pleno. */
+    public data object Exact : DictationEvaluation
+
+    /** Aprobado con erratas: conserva corazones y racha, solo avisa. */
+    public data class AcceptedWithTypoWarning(
+        public val corrections: List<WordCorrection>,
+    ) : DictationEvaluation
+
+    /** Fallo real: palabras de más/faltantes, corta cambiada o distancia excesiva. */
+    public data object Incorrect : DictationEvaluation
+}
+
+/**
+ * Evaluación del dictado escrito (ListenType): normaliza lo tecleado y perdona
+ * erratas de dedo según la longitud de la palabra esperada, sin perdonar
+ * cambios en preposiciones, pronombres ni artículos cortos.
+ */
+internal object DictationRules {
+    /** Signos que se recortan solo en los extremos de cada token. */
+    private const val EDGE_PUNCTUATION = ".,?!¿¡;:\""
+
+    private val WHITESPACE = Regex("\\s+")
+
+    /**
+     * Minúsculas, espacios colapsados, apóstrofos tipográficos unificados y
+     * puntuación de borde eliminada por token; los apóstrofos internos
+     * (`let's`, `don't`) se conservan.
+     */
+    fun normalize(text: String): String =
+        text
+            .lowercase()
+            .replace('\u2019', '\'')
+            .trim()
+            .split(WHITESPACE)
+            .map { token -> token.trim { char -> char in EDGE_PUNCTUATION } }
+            .filter { token -> token.isNotEmpty() }
+            .joinToString(" ")
+
+    /** Tolerancia de erratas según la longitud de la palabra esperada. */
+    fun toleranceFor(expectedWord: String): Int =
+        when {
+            expectedWord.length <= SHORT_WORD_MAX -> 0
+            expectedWord.length <= MEDIUM_WORD_MAX -> 1
+            else -> 2
+        }
+
+    fun evaluate(
+        typed: String,
+        expected: String,
+    ): DictationEvaluation {
+        val typedWords = normalize(typed).split(' ').filter { it.isNotEmpty() }
+        val expectedWords = normalize(expected).split(' ').filter { it.isNotEmpty() }
+        if (typedWords.size != expectedWords.size) return DictationEvaluation.Incorrect
+        val corrections = mutableListOf<WordCorrection>()
+        typedWords.zip(expectedWords).forEach { (typedWord, expectedWord) ->
+            if (typedWord == expectedWord) return@forEach
+            if (levenshtein(typedWord, expectedWord) > toleranceFor(expectedWord)) {
+                return DictationEvaluation.Incorrect
+            }
+            corrections += WordCorrection(typed = typedWord, expected = expectedWord)
+        }
+        return if (corrections.isEmpty()) {
+            DictationEvaluation.Exact
+        } else {
+            DictationEvaluation.AcceptedWithTypoWarning(corrections)
+        }
+    }
+
+    /** Distancia de edición clásica (inserción, borrado y sustitución). */
+    fun levenshtein(
+        a: String,
+        b: String,
+    ): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var previous = IntArray(b.length + 1) { index -> index }
+        var current = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            current[0] = i
+            for (j in 1..b.length) {
+                val substitution = if (a[i - 1] == b[j - 1]) 0 else 1
+                current[j] =
+                    minOf(
+                        current[j - 1] + 1,
+                        previous[j] + 1,
+                        previous[j - 1] + substitution,
+                    )
+            }
+            val swap = previous
+            previous = current
+            current = swap
+        }
+        return previous[b.length]
+    }
+
+    private const val SHORT_WORD_MAX = 3
+    private const val MEDIUM_WORD_MAX = 5
+}
+
 /** Efectos de una respuesta sobre combo, contadores y lista de errores. */
 internal data class AnswerEffects(
     val nextCombo: Int,

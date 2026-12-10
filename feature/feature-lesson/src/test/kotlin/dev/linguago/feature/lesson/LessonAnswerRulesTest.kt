@@ -107,4 +107,79 @@ class LessonAnswerRulesTest {
         assertEquals(listOf(0), result.chosen.map { token -> token.id })
         assertEquals(listOf(2, 1), result.available.map { token -> token.id })
     }
+
+    // --- Dictado escrito (ListenType): normalización y tolerancia ---
+
+    private val expected = "let's meet outside cinema at seven"
+
+    @Test
+    fun `normaliza mayusculas signos y apostrofos curvos`() {
+        assertEquals("let's meet at seven", DictationRules.normalize("  ¿Let’s   MEET at seven?!  "))
+        assertEquals("don't stop", DictationRules.normalize("DON'T stop."))
+    }
+
+    @Test
+    fun `conserva apostrofos internos pero recorta puntuacion de borde`() {
+        assertEquals("it's fine", DictationRules.normalize("\"it's fine\","))
+        assertEquals("we're here", DictationRules.normalize("we’re here;"))
+    }
+
+    @Test
+    fun `dictado identico tras normalizar es Exact`() {
+        assertEquals(
+            DictationEvaluation.Exact,
+            DictationRules.evaluate("Let’s meet outside cinema at seven.", expected),
+        )
+    }
+
+    @Test
+    fun `erratas de dedo en palabras largas se aprueban con advertencia`() {
+        val result = DictationRules.evaluate("let's meet outiside cinemaa at seven", expected)
+
+        assertEquals(
+            DictationEvaluation.AcceptedWithTypoWarning(
+                listOf(
+                    WordCorrection(typed = "outiside", expected = "outside"),
+                    WordCorrection(typed = "cinemaa", expected = "cinema"),
+                ),
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun `cambiar una palabra corta es Incorrect`() {
+        assertEquals(
+            DictationEvaluation.Incorrect,
+            DictationRules.evaluate("let's meet outside cinema in seven", expected),
+        )
+        assertEquals(
+            DictationEvaluation.Incorrect,
+            DictationRules.evaluate("let's meet outside cinema on seven", expected),
+        )
+    }
+
+    @Test
+    fun `faltar o sobrar palabras es Incorrect`() {
+        assertEquals(
+            DictationEvaluation.Incorrect,
+            DictationRules.evaluate("let's meet outside at seven", expected),
+        )
+        assertEquals(
+            DictationEvaluation.Incorrect,
+            DictationRules.evaluate("let's meet outside cinema at seven today", expected),
+        )
+    }
+
+    @Test
+    fun `la tolerancia depende de la longitud de la palabra esperada`() {
+        assertEquals(0, DictationRules.toleranceFor("at"))
+        assertEquals(1, DictationRules.toleranceFor("meet"))
+        assertEquals(2, DictationRules.toleranceFor("outside"))
+        // 5 letras: dos sustituciones superan la tolerancia de 1.
+        assertEquals(
+            DictationEvaluation.Incorrect,
+            DictationRules.evaluate("let's maat outside cinema at seven", expected),
+        )
+    }
 }

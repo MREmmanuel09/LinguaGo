@@ -56,8 +56,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -93,6 +97,7 @@ import dev.linguago.core.ui.components.displayText
 import dev.linguago.core.ui.feedback.FeedbackCue
 import dev.linguago.core.ui.feedback.LocalInteractionFeedback
 import dev.linguago.core.ui.theme.LinguaTheme
+import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
 
 /**
@@ -929,6 +934,13 @@ private fun FeedbackPanel(
     onReveal: () -> Unit,
     onAdvance: () -> Unit,
 ) {
+    if (feedback.dictationCorrections.isNotEmpty()) {
+        DictationWarningPanel(
+            corrections = feedback.dictationCorrections,
+            onContinue = onAdvance,
+        )
+        return
+    }
     FeedbackSheet(
         isCorrect = feedback.isCorrect,
         message = if (feedback.isCorrect) "¡Correcto!" else "Revisa la respuesta",
@@ -946,6 +958,56 @@ private fun FeedbackPanel(
         onContinue = onAdvance,
         onClose = onAdvance,
     )
+}
+
+/**
+ * Dictado aprobado con erratas: estado de advertencia ámbar. No penaliza
+ * corazones ni racha; cada corrección muestra la forma esperada en negrita.
+ */
+@Composable
+private fun DictationWarningPanel(
+    corrections: List<WordCorrection>,
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = linguaExtendedColors()
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(extended.chestGold.copy(alpha = 0.18f))
+                .border(width = 1.dp, color = extended.chestEdge.copy(alpha = 0.6f), shape = shape)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "¡Bien! Revisa la ortografía:",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = extended.warningInk,
+        )
+        corrections.forEach { correction ->
+            Text(
+                text =
+                    buildAnnotatedString {
+                        append(correction.typed)
+                        append(" → ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                            append(correction.expected)
+                        }
+                    },
+                style = MaterialTheme.typography.bodyLarge,
+                color = extended.warningInk,
+            )
+        }
+        PrimaryButton3D(
+            text = "Continuar",
+            onClick = onContinue,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** Acciones previas a calificar según el tipo de ejercicio. */
