@@ -1,8 +1,11 @@
 package dev.linguago.feature.lesson
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,11 +21,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.linguago.core.ui.components.LinguaCard3D
 import dev.linguago.core.ui.components.PrimaryButton3D
 import dev.linguago.core.ui.feedback.FeedbackCue
@@ -111,7 +117,7 @@ fun LessonBriefScreen(
             if (brief.sections.isNotEmpty()) {
                 SectionTitle("Reglas y ejemplos")
                 brief.sections.forEach { section ->
-                    LessonBriefSectionCard(section)
+                    LessonBriefSectionCard(section = section, focus = brief.focus)
                 }
             }
         }
@@ -135,44 +141,106 @@ private fun SectionTitle(text: String) {
     )
 }
 
+/**
+ * Tarjeta de regla de alto contraste (ADR-068): título + insignias de enfoque
+ * gramatical, explicación legible y ejemplos numerados con la estructura en
+ * inglés destacada sobre su traducción.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LessonBriefSectionCard(section: LessonBriefSectionUi) {
+private fun LessonBriefSectionCard(
+    section: LessonBriefSectionUi,
+    focus: List<String>,
+) {
     val colors = MaterialTheme.colorScheme
-    LinguaCard3D {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = section.heading,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurface,
-            )
-            Text(
-                text = section.body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurface,
-            )
-            section.examples.forEach { example ->
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.surfaceContainerHigh)
+                .border(1.dp, colors.outlineVariant, shape)
+                .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = section.heading,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.onSurface,
+        )
+        if (focus.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                focus.forEach { label ->
                     Text(
-                        text = "${example.source} → ${example.target}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primary,
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSecondaryContainer,
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(colors.secondaryContainer)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
-                    example.note?.let { note ->
-                        Text(
-                            text = note,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
                 }
             }
+        }
+        Text(
+            text = section.body,
+            style =
+                MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                ),
+            color = colors.onSurface,
+        )
+        section.examples.forEachIndexed { index, example ->
+            ExampleRow(index = index, example = example)
+        }
+    }
+}
+
+/** Ejemplo numerado: inglés en negrita/primario y español como traducción. */
+@Composable
+private fun ExampleRow(
+    index: Int,
+    example: LessonBriefExampleUi,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceContainer)
+                .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = "Ejemplo ${index + 1}",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+        )
+        Text(
+            text = example.target,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = colors.primary,
+        )
+        Text(
+            text = example.source,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        example.note?.let { note ->
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
         }
     }
 }

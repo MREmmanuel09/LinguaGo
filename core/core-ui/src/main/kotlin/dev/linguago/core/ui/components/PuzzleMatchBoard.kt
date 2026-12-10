@@ -1,6 +1,8 @@
 package dev.linguago.core.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +41,13 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -52,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -61,12 +67,16 @@ import dev.linguago.core.ui.theme.LinguaMotion
 import dev.linguago.core.ui.theme.LinguaTokens
 import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /**
  * Emparejamiento tipo rompecabezas (ADR-029): las piezas izquierdas tienen una
  * ranura genérica y las derechas una pestaña del mismo color. Se puede tocar
- * o arrastrar; el resultado se muestra al comprobar. No usa colores por pareja
- * para no dar pistas.
+ * o arrastrar; cada par se valida en el instante en que se une. Los aciertos
+ * quedan bloqueados en verde y los fallos ([wrongPair]) se sacuden en rojo
+ * durante el flash antes de deseleccionarse. No usa colores por pareja para
+ * no dar pistas.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -77,16 +87,19 @@ public fun PuzzleMatchBoard(
     matched: Map<Int, Int>,
     onSelectLeft: (Int) -> Unit,
     onMatchRight: (Int) -> Unit,
-    onUnpair: (Int) -> Unit,
     modifier: Modifier = Modifier,
     instructions: String? = null,
     enabled: Boolean = true,
-    result: Boolean? = null,
     selectedRight: Int? = null,
+    wrongPair: Pair<Int, Int>? = null,
+    result: Boolean? = null,
+    onUnpair: (Int) -> Unit = {},
+    lockMatchedPairs: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     val extended = linguaExtendedColors()
     val feedback = LocalInteractionFeedback.current
+    val haptics = LocalHapticFeedback.current
     val leftCoords = remember { mutableMapOf<Int, LayoutCoordinates>() }
     val drag = remember(pairs) { PuzzleDragState() }
     val freeRights = shuffledRights.filterNot { right -> matched.containsValue(right) }
@@ -97,17 +110,24 @@ public fun PuzzleMatchBoard(
         label = "puzzleDragScale",
     )
 
+    // Refuerzo háptico: pulso corto al resolver un par y doble pulso en el fallo.
+    LaunchedEffect(matched.size) {
+        if (matched.isNotEmpty()) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    LaunchedEffect(wrongPair) {
+        if (wrongPair != null) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            delay(HAPTIC_GAP_MILLIS)
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            text = instructions ?: "Empareja las piezas",
+            text = instructions ?: "Une cada frase con su equivalente",
             style = MaterialTheme.typography.titleLarge,
             color = colors.onBackground,
             modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = "Toca una pieza y luego su pareja (o arrástrala). Toca una pareja para separarla.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
         )
         Text(
             text = "Piezas del rompecabezas",
@@ -119,9 +139,10 @@ public fun PuzzleMatchBoard(
             val right = matched[left]
             if (right != null) {
                 val rightPair = pairs.getOrNull(right)
-                val wrong = result == false && left != right
+                val wrong = !lockMatchedPairs && result == false && left != right
                 val status =
                     when {
+                        lockMatchedPairs -> OptionStatus.CORRECT
                         result == null -> OptionStatus.NEUTRAL
                         wrong -> OptionStatus.INCORRECT
                         else -> OptionStatus.CORRECT
@@ -138,7 +159,7 @@ public fun PuzzleMatchBoard(
                         edge = PuzzleEdge.SOCKET,
                         status = status,
                         selected = false,
-                        enabled = enabled && result == null,
+                        enabled = enabled && !lockMatchedPairs && result == null,
                         onClick = { onUnpair(left) },
                         modifier =
                             Modifier
@@ -164,13 +185,13 @@ public fun PuzzleMatchBoard(
                     }
                 }
             } else {
+                val wrong = wrongPair?.first == left
                 PuzzlePiece(
                     label = pair.left,
                     edge = PuzzleEdge.SOCKET,
-                    status = OptionStatus.NEUTRAL,
+                    status = if (wrong) OptionStatus.INCORRECT else OptionStatus.NEUTRAL,
                     selected = selectedLeft == left,
                     enabled = enabled,
-                    hovered = drag.hoveredLeft == left,
                     onClick = {
                         feedback.play(FeedbackCue.SELECT)
                         onSelectLeft(left)
@@ -178,6 +199,7 @@ public fun PuzzleMatchBoard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .shake(if (wrong) wrongPair else null)
                             .onGloballyPositioned { coordinates -> leftCoords[left] = coordinates },
                 )
             }
@@ -197,11 +219,13 @@ public fun PuzzleMatchBoard(
                 freeRights.forEach { right ->
                     val pair = pairs.getOrNull(right) ?: return@forEach
                     val dragging = drag.draggingRight == right
+                    val wrong = wrongPair?.second == right
                     Box(
                         modifier =
                             Modifier
                                 .widthIn(min = 96.dp, max = 240.dp)
                                 .zIndex(if (dragging) 1f else 0f)
+                                .shake(if (wrong) wrongPair else null)
                                 .graphicsLayer {
                                     if (dragging) {
                                         translationX = drag.offset.value.x
@@ -248,7 +272,7 @@ public fun PuzzleMatchBoard(
                         PuzzlePiece(
                             label = pair.right,
                             edge = PuzzleEdge.TAB,
-                            status = OptionStatus.NEUTRAL,
+                            status = if (wrong) OptionStatus.INCORRECT else OptionStatus.NEUTRAL,
                             selected = selectedRight == right,
                             enabled = enabled,
                             onClick = { onMatchRight(right) },
@@ -262,12 +286,36 @@ public fun PuzzleMatchBoard(
     }
 }
 
+/**
+ * Sacudida horizontal breve cuando cambia [trigger] (par fallado). Con
+ * animaciones reducidas del sistema no se mueve (I8).
+ */
+@Composable
+private fun Modifier.shake(trigger: Any?): Modifier {
+    val animations = rememberAnimationsEnabled()
+    val offsetX = remember { Animatable(0f) }
+    LaunchedEffect(trigger) {
+        if (trigger == null || !animations) return@LaunchedEffect
+        offsetX.snapTo(0f)
+        repeat(SHAKE_REPEATS) {
+            offsetX.animateTo(SHAKE_AMPLITUDE_DP, tween(durationMillis = SHAKE_STEP_MILLIS))
+            offsetX.animateTo(-SHAKE_AMPLITUDE_DP, tween(durationMillis = SHAKE_STEP_MILLIS))
+        }
+        offsetX.animateTo(0f, tween(durationMillis = SHAKE_STEP_MILLIS))
+    }
+    return this.offset { IntOffset(offsetX.value.roundToInt(), 0) }
+}
+
 private enum class PuzzleEdge {
     SOCKET,
     TAB,
 }
 
 private val PUZZLE_TAB_DP = 12.dp
+private const val SHAKE_REPEATS = 2
+private const val SHAKE_AMPLITUDE_DP = 8f
+private const val SHAKE_STEP_MILLIS = 45
+private const val HAPTIC_GAP_MILLIS = 90L
 
 private class PuzzlePieceShape(
     private val edge: PuzzleEdge,

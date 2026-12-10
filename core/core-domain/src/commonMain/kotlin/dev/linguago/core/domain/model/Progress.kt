@@ -66,6 +66,12 @@ public const val XP_PER_CORRECT_ANSWER: Int = 10
 public const val XP_PER_CHEST: Int = 20
 
 /**
+ * Meta diaria de XP de referencia (ADR-068) mientras el usuario no tenga una
+ * configurada: se muestra en el cierre de lección como bucle de hábito.
+ */
+public const val DEFAULT_DAILY_XP_GOAL: Int = 50
+
+/**
  * Gema otorgada al completar una lección (ADR-055): divisa del prototipo,
  * persistida en DataStore (no Room) y fusionada con máximo en el snapshot.
  */

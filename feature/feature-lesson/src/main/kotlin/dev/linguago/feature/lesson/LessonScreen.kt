@@ -78,6 +78,7 @@ import dev.linguago.core.ui.components.AudioOnlyPromptPanel
 import dev.linguago.core.ui.components.AudioPlayerCard
 import dev.linguago.core.ui.components.CancelledLessonSheet
 import dev.linguago.core.ui.components.ClozeDragDropBoard
+import dev.linguago.core.ui.components.DialoguePromptBubble
 import dev.linguago.core.ui.components.FeedbackSheet
 import dev.linguago.core.ui.components.FreeSpeakingPanel
 import dev.linguago.core.ui.components.HeartsCounter
@@ -190,7 +191,6 @@ fun LessonScreen(
         onSubmitTokens = viewModel::submitTokens,
         onMatchLeft = viewModel::selectLeft,
         onMatchRight = viewModel::selectRight,
-        onUnpair = viewModel::unpair,
         onSubmitPairs = viewModel::submitMatchedPairs,
         onFillCloze = viewModel::fillClozeBlank,
         onClearCloze = viewModel::clearClozeBlank,
@@ -263,7 +263,6 @@ private fun LessonContent(
     onSubmitTokens: () -> Unit,
     onMatchLeft: (Int) -> Unit,
     onMatchRight: (Int) -> Unit,
-    onUnpair: (Int) -> Unit,
     onSubmitPairs: () -> Unit,
     onFillCloze: (String, String) -> Unit,
     onClearCloze: (String) -> Unit,
@@ -316,6 +315,9 @@ private fun LessonContent(
                 passed = uiState.passed,
                 onRetry = onRetakeLesson,
                 onContinue = onExit,
+                streakDays = uiState.streakDays,
+                dailyXp = uiState.dailyXp,
+                dailyXpGoal = uiState.dailyXpGoal,
                 modifier = modifier,
             )
         uiState.showMistakeReview ->
@@ -343,7 +345,6 @@ private fun LessonContent(
                 onSubmitTokens = onSubmitTokens,
                 onMatchLeft = onMatchLeft,
                 onMatchRight = onMatchRight,
-                onUnpair = onUnpair,
                 onSubmitPairs = onSubmitPairs,
                 onFillCloze = onFillCloze,
                 onClearCloze = onClearCloze,
@@ -382,7 +383,6 @@ private fun ExerciseStage(
     onSubmitTokens: () -> Unit,
     onMatchLeft: (Int) -> Unit,
     onMatchRight: (Int) -> Unit,
-    onUnpair: (Int) -> Unit,
     onSubmitPairs: () -> Unit,
     onFillCloze: (String, String) -> Unit,
     onClearCloze: (String) -> Unit,
@@ -543,7 +543,6 @@ private fun ExerciseStage(
                         onToggleToken = onToggleToken,
                         onMatchLeft = onMatchLeft,
                         onMatchRight = onMatchRight,
-                        onUnpair = onUnpair,
                         onFillCloze = onFillCloze,
                         onClearCloze = onClearCloze,
                         onTypedTextChange = onTypedTextChange,
@@ -622,7 +621,6 @@ private fun Renderer(
     onToggleToken: (Int) -> Unit,
     onMatchLeft: (Int) -> Unit,
     onMatchRight: (Int) -> Unit,
-    onUnpair: (Int) -> Unit,
     onFillCloze: (String, String) -> Unit,
     onClearCloze: (String) -> Unit,
     onTypedTextChange: (String) -> Unit,
@@ -746,6 +744,7 @@ private fun Renderer(
                 enabled = !uiState.answerLocked,
                 speaking = uiState.speaking,
                 audioLoading = uiState.audioLoading,
+                context = uiState.lessonTitle,
             )
         is Exercise.SpeakRepeat ->
             SpeechPanel(
@@ -765,6 +764,7 @@ private fun Renderer(
                 audioLoading = uiState.audioLoading,
                 speechLoading = uiState.speechLoading,
                 voiceAttempts = uiState.currentVoiceAttempts,
+                context = uiState.lessonTitle,
             )
         is Exercise.Translate ->
             TokenBoard(
@@ -796,10 +796,9 @@ private fun Renderer(
                 matched = uiState.matched,
                 onSelectLeft = onMatchLeft,
                 onMatchRight = onMatchRight,
-                onUnpair = onUnpair,
-                instructions = "Empareja las columnas",
+                instructions = "Une cada frase con su equivalente",
                 enabled = !uiState.answerLocked,
-                result = uiState.feedback?.takeIf { !it.skipped }?.isCorrect,
+                wrongPair = uiState.wrongPair,
             )
         is Exercise.SemanticMatch ->
             PuzzleMatchBoard(
@@ -818,10 +817,9 @@ private fun Renderer(
                 matched = uiState.matched,
                 onSelectLeft = onMatchLeft,
                 onMatchRight = onMatchRight,
-                onUnpair = onUnpair,
                 instructions = exercise.instructions ?: "Empareja cada expresión con su equivalente",
                 enabled = !uiState.answerLocked,
-                result = uiState.feedback?.takeIf { !it.skipped }?.isCorrect,
+                wrongPair = uiState.wrongPair,
             )
         is Exercise.ClozeDragDrop ->
             ClozeDragDropBoard(
@@ -1216,6 +1214,7 @@ private fun SpeechPanel(
     audioLoading: Boolean = false,
     speechLoading: Boolean = false,
     voiceAttempts: Int = 0,
+    context: String? = null,
 ) {
     // Si el usuario pulsa el micrófono mientras Vosk carga, la captura queda
     // encolada y arranca sola en cuanto el motor pasa a Ready (sin bloquear).
@@ -1228,19 +1227,20 @@ private fun SpeechPanel(
         }
     }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        AudioPanel(
-            title = "",
-            onPlay = onPlay,
-            onPlayAtSpeed = onPlayAtSpeed,
-            enabled = audioAvailable,
-            speaking = speaking,
-            loading = audioLoading,
-        )
-        WordGlossaryText(
-            text = target,
+        DialoguePromptBubble(
+            prompt = target,
+            context = context,
             glossary = glossary,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+            trailing = {
+                AudioPanel(
+                    title = "",
+                    onPlay = onPlay,
+                    onPlayAtSpeed = onPlayAtSpeed,
+                    enabled = audioAvailable,
+                    speaking = speaking,
+                    loading = audioLoading,
+                )
+            },
         )
         if (!speechAvailable && !speechLoading) {
             InfoBanner(
@@ -1314,6 +1314,7 @@ private fun TypePanel(
     modifier: Modifier = Modifier,
     speaking: Boolean = false,
     audioLoading: Boolean = false,
+    context: String? = null,
 ) {
     val bringIntoView = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -1324,13 +1325,19 @@ private fun TypePanel(
         }
     }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AudioPanel(
-            title = audioTitle,
-            onPlay = onPlay,
-            onPlayAtSpeed = onPlayAtSpeed,
-            enabled = audioEnabled,
-            speaking = speaking,
-            loading = audioLoading,
+        DialoguePromptBubble(
+            prompt = "",
+            context = context,
+            trailing = {
+                AudioPanel(
+                    title = audioTitle,
+                    onPlay = onPlay,
+                    onPlayAtSpeed = onPlayAtSpeed,
+                    enabled = audioEnabled,
+                    speaking = speaking,
+                    loading = audioLoading,
+                )
+            },
         )
         OutlinedTextField(
             value = value,
@@ -1659,7 +1666,6 @@ private fun LessonScreenPreview() {
             onSubmitTokens = {},
             onMatchLeft = {},
             onMatchRight = {},
-            onUnpair = {},
             onSubmitPairs = {},
             onFillCloze = { _, _ -> },
             onClearCloze = {},

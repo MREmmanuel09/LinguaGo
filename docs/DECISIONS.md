@@ -3080,3 +3080,50 @@ hasta cuatro botones («Ver por qué», «Reintentar», «Ver respuesta»,
   reintento pedagógico vive en los paneles especializados.
 - La equivalencia exacta (acierto, advertencia, error) se mantiene alineada
   con `DictationEvaluation` de la lección.
+
+---
+
+## ADR-068: pulido de interacción y bucle de hábito
+
+- **Fecha:** 2026-12-09
+- **Estado:** Aceptada
+- **Se aplica en:** `core-ui` (`PuzzleMatchBoard`, `VoiceWaveIndicator`,
+  `AudioPlayerCard`, `DialoguePromptBubble`, `RewardSheet`) y `feature-lesson`
+  (validación de pares, micro-clase, cierre).
+
+### Contexto
+
+Quedaban inconsistencias de interacción: el tablero de parejas solo se
+evaluaba al comprobar todos los pares, el brief de reglas era un bloque denso
+de bajo contraste, la onda de voz no reaccionaba al audio y el cierre de
+lección no conectaba con el hábito diario.
+
+### Decisión
+
+1. **Validación inmediata por par.** Un par correcto se bloquea en verde al
+   instante; uno incorrecto se sacude y parpadea en rojo ~350 ms, con doble
+   pulso háptico, cuesta un corazón y reinicia el combo sin borrar aciertos.
+   Al completar todos los pares el ejercicio se envía solo. El tablero
+   conserva un modo compatible (`lockMatchedPairs = false`) para nivelación,
+   donde la evaluación sigue siendo por envío.
+2. **Onda reactiva.** `VoiceWaveIndicator` colorea el tramo reproducido con
+   `progress` y suaviza el RMS de captura con `animateFloatAsState`; el
+   reproductor estima la duración por longitud del texto (el TTS sintetiza en
+   streaming sin duración) y vuelve a reposo al terminar.
+3. **Micro-clase legible.** Las reglas pasan a tarjetas `surfaceContainerHigh`
+   con borde `outlineVariant`, insignias de enfoque gramatical, cuerpo mínimo
+   de 15.sp/22.sp y ejemplos numerados con el inglés en negrita primaria y su
+   traducción al español debajo.
+4. **Enunciado conversacional.** `DialoguePromptBubble` enmarca dictados,
+   repeticiones y producción oral con avatar de interlocutor, etiqueta de
+   contexto y burbuja asimétrica elevada.
+5. **Cierre de hábito.** `RewardSheet` recibe la racha y el XP diario reales
+   (meta de referencia `DEFAULT_DAILY_XP_GOAL = 50` en `core-domain`) y pinta
+   barra animada de 8 dp, etiqueta de meta y celebración al cumplirla.
+
+### Consecuencias
+
+- El tablero de parejas gana un estado transitorio (`wrongPair`) en la lección
+  y un modo sin bloqueo para nivelación.
+- La meta diaria es informativa: no hay ajuste configurable todavía; cuando lo
+  haya, `RewardSheet` ya recibe el valor por parámetro.

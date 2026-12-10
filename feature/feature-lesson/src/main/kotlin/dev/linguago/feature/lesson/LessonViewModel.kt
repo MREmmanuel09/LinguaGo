@@ -20,6 +20,7 @@ import dev.linguago.core.domain.logic.SpokenFreeResponse
 import dev.linguago.core.domain.logic.answerKey
 import dev.linguago.core.domain.logic.withShuffledOptions
 import dev.linguago.core.domain.model.CourseId
+import dev.linguago.core.domain.model.DEFAULT_DAILY_XP_GOAL
 import dev.linguago.core.domain.model.Exercise
 import dev.linguago.core.domain.model.GrammarPoint
 import dev.linguago.core.domain.model.Language
@@ -28,6 +29,7 @@ import dev.linguago.core.domain.model.LessonSession
 import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.repository.ReviewRepository
 import dev.linguago.core.domain.usecase.CompleteLessonUseCase
+import dev.linguago.core.domain.usecase.ConsumeHeartUseCase
 import dev.linguago.core.domain.usecase.ExerciseAnswer
 import dev.linguago.core.domain.usecase.ObserveHeartsUseCase
 import dev.linguago.core.domain.usecase.RecoverHeartUseCase
@@ -35,10 +37,12 @@ import dev.linguago.core.domain.usecase.RegisterAnswerUseCase
 import dev.linguago.core.domain.usecase.StartLessonUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -184,6 +188,14 @@ data class LessonUiState(
     val currentVoiceAttempts: Int = 0,
     /** Token efímero: cada incremento pulsa el contador de vidas con el badge +1. */
     val heartRecoveredPulse: Int = 0,
+    /** Par izquierda-derecha fallado en el tablero de emparejar (flash transitorio). */
+    val wrongPair: Pair<Int, Int>? = null,
+    /** XP ganado hoy (incluye la lección recién aprobada) para el bucle de hábito. */
+    val dailyXp: Int = 0,
+    /** Meta diaria de XP mostrada en el cierre. */
+    val dailyXpGoal: Int = DEFAULT_DAILY_XP_GOAL,
+    /** Días de racha activos al cerrar la lección. */
+    val streakDays: Int = 0,
 )
 
 /**
@@ -202,6 +214,7 @@ class LessonViewModel
         private val completeLessonUseCase: CompleteLessonUseCase,
         private val observeHeartsUseCase: ObserveHeartsUseCase,
         private val recoverHeartUseCase: RecoverHeartUseCase,
+        private val consumeHeartUseCase: ConsumeHeartUseCase,
         private val ttsEngine: TtsEngine,
         private val sttEngine: SttEngine,
         private val reviewRepository: ReviewRepository,
@@ -585,22 +598,69 @@ class LessonViewModel
             }
         }
 
+        /**
+         * Valida el par en el instante en que se une: si es correcto queda
+         * bloqueado y, al completar todos, el ejercicio se envía solo; si no,
+         * se marca en rojo un instante y se cobra un corazón sin borrar los
+         * pares ya acertados.
+         */
         private fun pair(
             left: Int,
             right: Int,
         ) {
-            _uiState.update { state ->
-                if (state.matched.containsKey(left) || state.matched.containsValue(right)) {
-                    state
-                } else {
-                    state.copy(
-                        matched = state.matched + (left to right),
+            val state = _uiState.value
+            if (state.answerLocked || state.matched.containsKey(left) || state.matched.containsValue(right)) return
+            if (left == right) {
+                _uiState.update {
+                    it.copy(
+                        matched = it.matched + (left to right),
+                        selectedLeft = null,
+                        selectedRight = null,
+                        wrongPair = null,
+                    )
+                }
+                if (_uiState.value.matched.size >= matchedPairCount()) submitMatchedPairs()
+                return
+            }
+            _uiState.update {
+                it.copy(
+                    wrongPair = left to right,
+                    selectedLeft = left,
+                    selectedRight = right,
+                    combo = 0,
+                )
+            }
+            viewModelScope.launch {
+                delay(MISMATCH_FLASH_MILLIS)
+                _uiState.update {
+                    it.copy(
+                        wrongPair = null,
                         selectedLeft = null,
                         selectedRight = null,
                     )
                 }
             }
+            viewModelScope.launch {
+                when (val hearts = consumeHeartUseCase()) {
+                    is Result.Success ->
+                        _uiState.update {
+                            it.copy(
+                                hearts = hearts.value.hearts,
+                                lessonCancelled = hearts.value.hearts == 0,
+                            )
+                        }
+                    is Result.Error -> Unit
+                }
+            }
         }
+
+        /** Número de pares del ejercicio actual (0 si no es de emparejar). */
+        private fun matchedPairCount(): Int =
+            when (val exercise = _uiState.value.exercises.getOrNull(_uiState.value.index)) {
+                is Exercise.MatchPairs -> exercise.pairs.size
+                is Exercise.SemanticMatch -> exercise.pairs.size
+                else -> 0
+            }
 
         /** Separa una pareja ya encajada para poder reasignarla (ADR-029). */
         fun unpair(canonicalLeft: Int) {
@@ -1334,17 +1394,31 @@ class LessonViewModel
                 // Una lección no aprobada no marca el nodo como completado ni
                 // desbloquea el siguiente: el camino se queda en progreso. Su XP
                 // tampoco se persiste (el resumen no lo anuncia).
+                var habit: Triple<Int, Int, Int>? = null
                 if (passed) {
                     completeLessonUseCase(LessonId(lessonId), earnedXp, scorePercent)
                     session?.let { current ->
                         reviewRepository.collectFromLesson(current.course, current.lesson)
                     }
+                    // Bucle de hábito con datos reales ya persistidos: racha
+                    // vigente y XP del día (incluye el earnedXp recién sumado).
+                    val streak = progressRepository.observeStreak().first().current
+                    val todayXp =
+                        progressRepository
+                            .observeDailyActivity()
+                            .first()
+                            .maxByOrNull { activity -> activity.epochDay }
+                            ?.xpEarned ?: 0
+                    habit = Triple(streak, todayXp, DEFAULT_DAILY_XP_GOAL)
                 }
                 _uiState.update {
                     it.copy(
                         finished = true,
                         passed = passed,
                         accuracy = accuracy,
+                        streakDays = habit?.first ?: it.streakDays,
+                        dailyXp = habit?.second ?: it.dailyXp,
+                        dailyXpGoal = habit?.third ?: it.dailyXpGoal,
                         // Mismo valor que se acaba de persistir: el resumen y la
                         // racha/XP total no pueden discrepar (ADR-025).
                         earnedXp = earnedXp,
@@ -1413,5 +1487,6 @@ class LessonViewModel
             private const val SILENCE_DB = -60f
             private const val WAVE_BARS = 48
             private const val MAX_SELF_ASSESSMENT_LEVEL = 2
+            private const val MISMATCH_FLASH_MILLIS = 350L
         }
     }

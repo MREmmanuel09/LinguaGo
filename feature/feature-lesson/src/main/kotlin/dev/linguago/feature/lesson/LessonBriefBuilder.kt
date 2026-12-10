@@ -21,6 +21,8 @@ data class LessonBriefUi(
     val title: String,
     val goals: List<String>,
     val sections: List<LessonBriefSectionUi>,
+    /** Enfoques gramaticales de la lección para las insignias de las reglas. */
+    val focus: List<String> = emptyList(),
 )
 
 /**
@@ -35,6 +37,7 @@ object LessonBriefBuilder {
             title = lesson.microLesson?.title?.takeIf { it.isNotBlank() } ?: lesson.title,
             goals = goals(lesson),
             sections = sections(lesson),
+            focus = lesson.grammarPoints.map { point -> point.label }.filter { it.isNotBlank() },
         )
 
     private fun goals(lesson: Lesson): List<String> {

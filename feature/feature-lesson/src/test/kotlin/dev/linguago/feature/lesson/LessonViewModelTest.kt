@@ -31,6 +31,7 @@ import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.repository.ReviewRepository
 import dev.linguago.core.domain.usecase.AnswerOutcome
 import dev.linguago.core.domain.usecase.CompleteLessonUseCase
+import dev.linguago.core.domain.usecase.ConsumeHeartUseCase
 import dev.linguago.core.domain.usecase.ExerciseAnswer
 import dev.linguago.core.domain.usecase.ObserveHeartsUseCase
 import dev.linguago.core.domain.usecase.RecoverHeartUseCase
@@ -43,12 +44,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -60,9 +65,11 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LessonViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(dispatcher)
     }
 
     @After
@@ -230,6 +237,91 @@ class LessonViewModelTest {
         assertEquals(1, complete.calls)
     }
 
+    @Test
+    fun `un par incorrecto cuesta un corazon y conserva los aciertos`() =
+        runTest(dispatcher) {
+            val hearts = FakeHearts(initial = 5)
+            val stt = FakeSttEngine()
+            val viewModel =
+                viewModel(
+                    lesson =
+                        lessonWith(
+                            speakRepeat("e1", "one"),
+                            matchPairs("m1", listOf("a" to "1", "b" to "2", "c" to "3")),
+                        ),
+                    hearts = hearts,
+                    stt = stt,
+                )
+            stt.transcript = "one"
+            viewModel.transcribeSpoken()
+            assertEquals(1, viewModel.uiState.value.combo)
+            viewModel.advance()
+
+            viewModel.selectLeft(0)
+            viewModel.selectRight(0)
+            assertEquals(mapOf(0 to 0), viewModel.uiState.value.matched)
+
+            viewModel.selectLeft(2)
+            viewModel.selectRight(1)
+
+            assertEquals(4, viewModel.uiState.value.hearts)
+            assertEquals(0, viewModel.uiState.value.combo)
+            assertEquals(mapOf(0 to 0), viewModel.uiState.value.matched)
+            assertNotNull(viewModel.uiState.value.wrongPair)
+
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.wrongPair)
+            assertNull(viewModel.uiState.value.selectedLeft)
+            assertNull(viewModel.uiState.value.selectedRight)
+        }
+
+    @Test
+    fun `el cierre expone racha y xp diaria reales`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val progress =
+            FakeProgressRepository(
+                streak =
+                    StreakState(
+                        current = 3,
+                        longest = 5,
+                        lastDate = LocalDate(2026, 12, 9),
+                        totalXp = 120,
+                    ),
+                daily =
+                    listOf(
+                        DailyActivity(epochDay = 1, xpEarned = 40, lessonsCompleted = 0, reviewsCompleted = 0),
+                        DailyActivity(epochDay = 2, xpEarned = 70, lessonsCompleted = 1, reviewsCompleted = 0),
+                    ),
+            )
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(speakRepeat("e1", "one")),
+                hearts = hearts,
+                stt = stt,
+                progress = progress,
+            )
+
+        stt.transcript = "one"
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.finished)
+        assertEquals(3, state.streakDays)
+        assertEquals(70, state.dailyXp)
+    }
+
+    private fun matchPairs(
+        id: String,
+        pairs: List<Pair<String, String>>,
+    ): Exercise.MatchPairs =
+        Exercise.MatchPairs(
+            id = ExerciseId(id),
+            pairs = pairs.map { (left, right) -> Exercise.MatchPair(left = left, right = right) },
+        )
+
     private fun twoVoiceLesson(): Lesson = lessonWith(speakRepeat("e1", "the cat is here"), speakRepeat("e2", "good morning"))
 
     private fun viewModel(
@@ -237,6 +329,7 @@ class LessonViewModelTest {
         hearts: FakeHearts,
         stt: FakeSttEngine,
         complete: CompleteLessonFake = CompleteLessonFake(),
+        progress: FakeProgressRepository = FakeProgressRepository(),
     ): LessonViewModel =
         LessonViewModel(
             savedStateHandle =
@@ -251,10 +344,11 @@ class LessonViewModelTest {
             completeLessonUseCase = complete,
             observeHeartsUseCase = ObserveHeartsFake(hearts),
             recoverHeartUseCase = RecoverHeartFake(hearts),
+            consumeHeartUseCase = ConsumeHeartFake(hearts),
             ttsEngine = FakeTtsEngine(),
             sttEngine = stt,
             reviewRepository = FakeReviewRepository(),
-            progressRepository = FakeProgressRepository(),
+            progressRepository = progress,
         )
 
     private fun course(): Course =
@@ -346,6 +440,15 @@ class LessonViewModelTest {
         }
     }
 
+    private class ConsumeHeartFake(
+        private val hearts: FakeHearts,
+    ) : ConsumeHeartUseCase {
+        override suspend fun invoke(): Result<HeartsState> {
+            hearts.consume()
+            return Result.success(hearts.state.value)
+        }
+    }
+
     private class FakeTtsEngine : TtsEngine {
         override fun isReadyFor(language: Language): Boolean = true
 
@@ -384,8 +487,11 @@ class LessonViewModelTest {
         ): TranscriptionResult = TranscriptionResult(text = transcript, confidence = 1f)
     }
 
-    private class FakeProgressRepository : ProgressRepository {
-        override fun observeStreak(): Flow<StreakState> = MutableStateFlow(StreakState.zero())
+    private class FakeProgressRepository(
+        private val streak: StreakState = StreakState.zero(),
+        private val daily: List<DailyActivity> = emptyList(),
+    ) : ProgressRepository {
+        override fun observeStreak(): Flow<StreakState> = MutableStateFlow(streak)
 
         override fun observeGems(): Flow<Int> = MutableStateFlow(0)
 
@@ -403,7 +509,7 @@ class LessonViewModelTest {
 
         override fun observeLessonProgress(): Flow<List<LessonProgress>> = MutableStateFlow(emptyList())
 
-        override fun observeDailyActivity(days: Int): Flow<List<DailyActivity>> = MutableStateFlow(emptyList())
+        override fun observeDailyActivity(days: Int): Flow<List<DailyActivity>> = MutableStateFlow(daily)
 
         override suspend fun recordDailyActivity(
             today: LocalDate,

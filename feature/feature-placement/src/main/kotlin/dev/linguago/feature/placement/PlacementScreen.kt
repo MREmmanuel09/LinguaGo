@@ -391,6 +391,7 @@ private fun PlacementQuestionView(
                     onUnpair = onUnpair,
                     enabled = !uiState.answered,
                     result = if (uiState.answered) uiState.lastCorrect else null,
+                    lockMatchedPairs = false,
                 )
             }
             is Exercise.SemanticMatch -> {
@@ -412,6 +413,7 @@ private fun PlacementQuestionView(
                     onUnpair = onUnpair,
                     enabled = !uiState.answered,
                     result = if (uiState.answered) uiState.lastCorrect else null,
+                    lockMatchedPairs = false,
                 )
             }
             is Exercise.ClozeDragDrop -> {

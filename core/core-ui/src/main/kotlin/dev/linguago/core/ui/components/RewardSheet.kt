@@ -1,7 +1,9 @@
 package dev.linguago.core.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,11 +29,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.linguago.core.domain.model.DEFAULT_DAILY_XP_GOAL
 import dev.linguago.core.ui.theme.LinguaTheme
+import dev.linguago.core.ui.theme.LinguaTokens
 import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
 import kotlin.math.roundToInt
@@ -51,6 +59,9 @@ fun RewardSheet(
     percentage: Int? = null,
     passed: Boolean = true,
     onRetry: (() -> Unit)? = null,
+    streakDays: Int = 0,
+    dailyXp: Int? = null,
+    dailyXpGoal: Int = DEFAULT_DAILY_XP_GOAL,
 ) {
     val animations = rememberAnimationsEnabled()
     val counter = remember { Animatable(0f) }
@@ -109,7 +120,7 @@ fun RewardSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                NotPassedSummary(percentage = percentage)
+                NotPassedSummary()
             }
             Spacer(Modifier.height(8.dp))
             if (percentage != null) {
@@ -117,6 +128,14 @@ fun RewardSheet(
                     correct = correct ?: 0,
                     incorrect = incorrect ?: 0,
                     percentage = percentage,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            if (passed && dailyXp != null) {
+                DailyHabitBlock(
+                    streakDays = streakDays,
+                    dailyXp = dailyXp,
+                    dailyGoal = dailyXpGoal,
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -153,9 +172,80 @@ fun RewardSheet(
     }
 }
 
-/** Estado ámbar de lección no aprobada: umbral y precisión obtenida. */
+/**
+ * Bucle de hábito del cierre (ADR-068): racha vigente y progreso animado hacia
+ * la meta diaria de XP, con celebración al alcanzarla.
+ */
 @Composable
-private fun NotPassedSummary(percentage: Int?) {
+private fun DailyHabitBlock(
+    streakDays: Int,
+    dailyXp: Int,
+    dailyGoal: Int,
+) {
+    val colors = MaterialTheme.colorScheme
+    val extended = linguaExtendedColors()
+    val goal = dailyGoal.coerceAtLeast(1)
+    val fraction = (dailyXp.toFloat() / goal).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = tween(durationMillis = 600),
+        label = "dailyGoalProgress",
+    )
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceVariant)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Image(
+                painter = painterResource(LinguaIcons.FlameRes),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                colorFilter = ColorFilter.tint(LinguaTokens.Warning),
+            )
+            Text(
+                text = if (streakDays == 1) "1 día de racha" else "$streakDays días de racha",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { animatedProgress },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(50)),
+            color = colors.primary,
+            trackColor = colors.outlineVariant,
+        )
+        Text(
+            text = "Meta diaria: $dailyXp / $goal XP",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        if (dailyXp >= goal) {
+            Text(
+                text = "¡Meta diaria completada!",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = extended.accentInk,
+            )
+        }
+    }
+}
+
+/** Estado ámbar de lección no aprobada: umbral mínimo para aprobar. */
+@Composable
+private fun NotPassedSummary() {
     val extended = linguaExtendedColors()
     Column(
         modifier =
@@ -174,14 +264,6 @@ private fun NotPassedSummary(percentage: Int?) {
             color = extended.warningInk,
             textAlign = TextAlign.Center,
         )
-        if (percentage != null) {
-            Text(
-                text = "Tu precisión: $percentage %",
-                style = MaterialTheme.typography.bodyMedium,
-                color = extended.warningInk,
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
 

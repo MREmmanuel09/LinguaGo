@@ -1,5 +1,8 @@
 package dev.linguago.core.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +90,24 @@ public fun AudioPlayerCard(
     LaunchedEffect(loading) {
         if (pendingPlay.onReadinessChanged(ready = !loading)) play()
     }
+    // Progreso estimado de la reproducción (el TTS sintetiza en streaming sin
+    // duración): avanza en lineal según la longitud del texto y vuelve a 0 al
+    // terminar, dejando la onda en reposo limpio.
+    val estimatedMillis =
+        remember(title) {
+            (title.length * MILLIS_PER_CHARACTER)
+                .coerceIn(MIN_ESTIMATED_MILLIS, MAX_ESTIMATED_MILLIS)
+                .toInt()
+        }
+    val playbackProgress = remember { Animatable(0f) }
+    LaunchedEffect(playing, estimatedMillis) {
+        if (playing) {
+            playbackProgress.snapTo(0f)
+            playbackProgress.animateTo(1f, tween(durationMillis = estimatedMillis, easing = LinearEasing))
+        } else {
+            playbackProgress.snapTo(0f)
+        }
+    }
 
     Column(
         modifier =
@@ -147,7 +168,7 @@ public fun AudioPlayerCard(
                     )
                 }
                 if (enabled) {
-                    VoiceWaveIndicator(active = playing)
+                    VoiceWaveIndicator(active = playing, bars = 20, progress = playbackProgress.value)
                 }
             }
         }
@@ -174,6 +195,11 @@ public fun AudioPlayerCard(
         }
     }
 }
+
+/** Estimación de duración de la reproducción a partir de la longitud del texto. */
+private const val MILLIS_PER_CHARACTER = 65
+private const val MIN_ESTIMATED_MILLIS = 1_500
+private const val MAX_ESTIMATED_MILLIS = 12_000
 
 /** Velocidades de reproducción ofrecidas por la tarjeta de audio. */
 private enum class AudioSpeed(
