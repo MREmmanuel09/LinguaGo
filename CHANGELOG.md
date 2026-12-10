@@ -6,6 +6,56 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.7.0] - 2026-12-09
+
+### Añadido
+
+- **Segunda oportunidad gratuita en voz:** el primer fallo de «Escucha y repite»
+  ya no cuesta corazón, combo ni entra en la cola de errores: se avisa con lo
+  reconocido/faltante y «Reintentar» como acción primaria. El segundo fallo (o
+  continuar sin recuperar) aplica la penalización estándar.
+- **Recuperación de corazones por racha:** cada 4 aciertos seguidos con vidas
+  incompletas se persiste +1 corazón, con pulso y badge «+1 ❤️» en el HUD.
+- **Validación inmediata en «Empareja las columnas»:** cada par se comprueba al
+  unirse; los aciertos quedan bloqueados en verde y los fallos se sacuden en
+  rojo, cuestan un corazón y no borran los aciertos previos. Al completarlos el
+  ejercicio se envía solo.
+- **Feedback tri-estado:** acierto esmeralda, advertencia ámbar y error carmesí,
+  con borde superior de acento, icono animado y refuerzo háptico (pulso corto en
+  acierto, doble en error). La explicación y la respuesta esperada se ven
+  directamente, sin «Ver por qué».
+- **Burbuja conversacional** para dictados, repetición y producción oral, con
+  avatar, contexto de escena y superficie elevada asimétrica.
+- **Cierre con hábito diario:** el resumen muestra la racha activa, barra animada
+  hacia la meta diaria de XP (50 por defecto) y celebración al cumplirla.
+- **Onda de audio reactiva:** el reproductor colorea el tramo reproducido y la
+  captura de micrófono responde con el RMS suavizado.
+- **Micro-clase de reglas de alto contraste** con insignias de enfoque
+  gramatical y ejemplos numerados (inglés destacado + traducción).
+
+### Cambiado
+
+- **Dictado con tolerancia a erratas:** evaluación en tres niveles (exacta,
+  aprobada con advertencia, incorrecta). Las palabras de 4+ letras perdonan 1–2
+  ediciones según su longitud; las de 1–3 letras exigen exactitud. La advertencia
+  no resta corazón ni racha y muestra las correcciones.
+- **Aprobación con umbral del 70 %:** precisión ponderada (1.0 por acierto a la
+  primera, 0.5 por error corregido). Una lección no aprobada no marca el nodo
+  como completado ni desbloquea el siguiente, y el cierre ofrece reintentar.
+- **Corrección obligatoria de errores:** al terminar la ronda con fallos, la
+  revisión es el único camino para cerrar la lección; la X la cancela.
+- **Área de respuesta del constructor de oraciones:** envuelve en varias líneas
+  completas, sin scroll horizontal ni palabras cortadas.
+- **Hueco activo del doble hueco:** resaltado con borde primario de 2 dp y
+  sincronizado entre tap y arrastre.
+
+### Corregido
+
+- **XP del resumen:** el valor mostrado y el persistido son el mismo `earnedXp`,
+  calculado una sola vez en `LessonScoring`.
+- **Cabecera del camino:** las cabeceras de unidad son fijas (sticky), opacas y
+  con regla inferior, sin superposición ilegible sobre los nodos.
+
 ## [3.6.0] - 2026-12-09
 
 ### Seguridad
