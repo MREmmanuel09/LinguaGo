@@ -6,6 +6,49 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.8.0] - 2026-12-10
+
+### Añadido
+
+- **Toma larga manual en producción oral:** modo `LongForm` sin corte por
+  pausas, tope de seguridad de 3 minutos, parada manual, parciales acumulados y
+  cronómetro `mm:ss / 03:00`. La captura usa `VOICE_RECOGNITION`, un pre-búfer
+  circular de 400 ms y un drenado final de 350 ms antes del `finalResult`.
+- **Respuesta escrita en producción oral:** selector Hablar/Escribir, campo
+  multilínea con contador de palabras y conectores B1 insertables; el mismo
+  analizador evalúa palabras, ideas clave y gramática del texto escrito.
+- **Análisis B1 tolerante:** ideas clave con Levenshtein ≤ 1 en tokens de ≥ 4
+  letras y etiquetas de gramática reconocidas (cláusula relativa, causa,
+  contraste, tiempo compuesto, modal, recomendación, opinión).
+- **Onda de voz reactiva:** las barras responden al RMS vivo de la captura; el
+  reproductor colorea el tramo ya reproducido.
+- **Cierre de parejas y puente a Repaso:** validación par a par con feedback
+  verde al completar, pill de tarjetas vencidas en el cierre y salida
+  anticipada que conserva el repaso espaciado de lo practicado.
+- **Mini-reproductor con teclado abierto** en dictado (`▶ Escuchar`, `0.75x`).
+
+### Cambiado
+
+- **Cloze en flujo continuo:** palabras y huecos inline en una sola frase, con
+  huecos compactos de 36 dp y borde activo de 2 dp.
+- **Micro-clase pareada:** regla y ejemplos en la misma tarjeta compacta.
+- **Producción oral más compacta:** «Lo que entendimos» y «Tu resultado» antes
+  de la autoevaluación, respuesta modelo plegable con audio en la cabecera y
+  sugerencias accionables cuando faltan ideas clave.
+- **Aprobación oral calibrada:** mínimo realista de 6–10 palabras y
+  autoevaluación ≥ 2.0; ámbar si faltan ideas clave y verde si se cumplen.
+- **Revisión de errores acotada:** máximo un re-encolado por ejercicio,
+  corazones congelados durante la remediación y feedback al acertar.
+- **«No puedo hablar ahora»** silencia la voz 15 minutos y activa el modo
+  escrito de producción oral.
+
+### Corregido
+
+- **Reintento oral desbloqueado:** `retryFreeSpeaking` limpia feedback y estado
+  de envío, y «Comprobar» depende solo de respuesta + criterios marcados.
+- **Oclusión del feedback inferior** sobre la transcripción reconocida: el
+  contenido se desplaza automáticamente al aparecer el panel.
+
 ## [3.7.1] - 2026-12-10
 
 ### Añadido
