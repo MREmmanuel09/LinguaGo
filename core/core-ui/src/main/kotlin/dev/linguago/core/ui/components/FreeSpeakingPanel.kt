@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +73,10 @@ public fun FreeSpeakingPanel(
     minExpectedWords: Int = 0,
     onPlayModel: () -> Unit,
     onSkip: () -> Unit,
+    writtenMode: Boolean = false,
+    writtenText: String = "",
+    onWrittenTextChange: (String) -> Unit = {},
+    onSubmitWritten: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -114,6 +119,10 @@ public fun FreeSpeakingPanel(
                 ReadySection(
                     speechAvailable = speechAvailable,
                     enabled = enabled,
+                    writtenMode = writtenMode,
+                    writtenText = writtenText,
+                    onWrittenTextChange = onWrittenTextChange,
+                    onSubmitWritten = onSubmitWritten,
                     onStart = onStart,
                     onSkip = onSkip,
                 )
@@ -284,11 +293,46 @@ private fun ReviewSection(
 private fun ReadySection(
     speechAvailable: Boolean,
     enabled: Boolean,
+    writtenMode: Boolean,
+    writtenText: String,
+    onWrittenTextChange: (String) -> Unit,
+    onSubmitWritten: () -> Unit,
     onStart: () -> Unit,
     onSkip: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val feedback = LocalInteractionFeedback.current
+    if (writtenMode) {
+        Text(
+            text = "Micrófono silenciado: escribe tu respuesta en su lugar.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = writtenText,
+            onValueChange = onWrittenTextChange,
+            label = { Text(text = "Tu respuesta") },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PrimaryButton3D(
+            text = "Usar respuesta escrita",
+            onClick = onSubmitWritten,
+            enabled = enabled && writtenText.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(
+            onClick = {
+                feedback.play(FeedbackCue.TAP)
+                onSkip()
+            },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = "Omitir ejercicio")
+        }
+        return
+    }
     Text(
         text =
             if (speechAvailable) {

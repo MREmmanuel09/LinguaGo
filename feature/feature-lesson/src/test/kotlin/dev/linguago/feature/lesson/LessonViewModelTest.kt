@@ -357,6 +357,150 @@ class LessonViewModelTest {
             pairs = pairs.map { (left, right) -> Exercise.MatchPair(left = left, right = right) },
         )
 
+    @Test
+    fun `tras reintentar produccion oral se puede comprobar`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(freeSpeaking("e1")), hearts = hearts, stt = stt)
+
+        viewModel.updateFreeSpeakingText("Last year I changed jobs because I wanted to learn and grow more")
+        viewModel.submitWrittenFreeSpeaking()
+        viewModel.rateFreeSpeaking(0, 2)
+        viewModel.rateFreeSpeaking(1, 1)
+        viewModel.rateFreeSpeaking(2, 1)
+        assertTrue(viewModel.uiState.value.canSubmitFreeSpeaking)
+
+        viewModel.retryFreeSpeaking()
+        assertFalse(viewModel.uiState.value.canSubmitFreeSpeaking)
+
+        viewModel.updateFreeSpeakingText("Another answer with enough words to be graded fairly by the engine")
+        viewModel.submitWrittenFreeSpeaking()
+        viewModel.rateFreeSpeaking(0, 2)
+        viewModel.rateFreeSpeaking(1, 1)
+        viewModel.rateFreeSpeaking(2, 1)
+        assertTrue(viewModel.uiState.value.canSubmitFreeSpeaking)
+        viewModel.submitFreeSpeaking()
+        assertNotNull(viewModel.uiState.value.feedback)
+    }
+
+    @Test
+    fun `la revision no re-encola dos veces el mismo ejercicio`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(speakRepeat("e1", "good morning")), hearts = hearts, stt = stt)
+        stt.transcript = "zzz"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+        viewModel.retryMistakes()
+
+        // Primer fallo en la revisión: se re-encola una vez.
+        viewModel.transcribeSpoken()
+        assertEquals(2, viewModel.uiState.value.exercises.size)
+        viewModel.advance()
+
+        // Segundo fallo en la copia re-encolada: ya no hay bucle, se puede cerrar.
+        viewModel.transcribeSpoken()
+        assertEquals(2, viewModel.uiState.value.exercises.size)
+        viewModel.advance()
+        assertTrue(viewModel.uiState.value.finished)
+    }
+
+    @Test
+    fun `no puedo hablar ahora omite sin quitar vidas y silencia la voz`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel =
+            viewModel(
+                lesson =
+                    lessonWith(
+                        speakRepeat("e1", "one"),
+                        speakRepeat("e2", "two"),
+                        multipleChoice("e3"),
+                    ),
+                hearts = hearts,
+                stt = stt,
+            )
+
+        viewModel.skipSpeech()
+
+        assertEquals(5, viewModel.uiState.value.hearts)
+        assertEquals(0, viewModel.uiState.value.combo)
+        assertTrue(viewModel.uiState.value.voiceMutedUntilEpochMs > 0)
+
+        viewModel.advance()
+
+        // e2 (voz) se omite en silencio y queda e3 (opción múltiple).
+        assertEquals(2, viewModel.uiState.value.skippedCount)
+        assertEquals(2, viewModel.uiState.value.index)
+        assertNull(viewModel.uiState.value.feedback)
+        assertEquals(5, viewModel.uiState.value.hearts)
+    }
+
+    @Test
+    fun `no puedo hablar ahora en la revision avanza sin tocar corazones`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(speakRepeat("e1", "good morning")), hearts = hearts, stt = stt)
+        stt.transcript = "zzz"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+        viewModel.advance()
+        viewModel.retryMistakes()
+        val before = viewModel.uiState.value.hearts
+
+        viewModel.skipSpeech()
+        assertEquals(before, viewModel.uiState.value.hearts)
+        viewModel.advance()
+
+        assertTrue(viewModel.uiState.value.finished)
+    }
+
+    @Test
+    fun `la regeneracion pasiva no sube los corazones durante la leccion`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(speakRepeat("e1", "one")), hearts = hearts, stt = stt)
+
+        hearts.state.value = hearts.state.value.copy(hearts = 6)
+
+        assertEquals(5, viewModel.uiState.value.hearts)
+    }
+
+    @Test
+    fun `un fallo no recupera corazones`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(speakRepeat("e1", "one")), hearts = hearts, stt = stt)
+        stt.transcript = "zzz"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+
+        assertEquals(4, viewModel.uiState.value.hearts)
+        assertEquals(0, viewModel.uiState.value.combo)
+    }
+
+    private fun freeSpeaking(id: String): Exercise.FreeSpeakingPrompt =
+        Exercise.FreeSpeakingPrompt(
+            id = ExerciseId(id),
+            prompt = "Cuenta una decisión difícil.",
+            minTokens = 22,
+            conceptClusters = listOf(listOf("changed"), listOf("jobs"), listOf("learn")),
+            modelAnswer = "Last year I changed jobs because I wanted to learn and grow in a new team",
+            selfAssessmentCriteria = listOf("Fluidez", "Vocabulario", "Ideas conectadas"),
+        )
+
+    private fun multipleChoice(id: String): Exercise.MultipleChoice =
+        Exercise.MultipleChoice(
+            id = ExerciseId(id),
+            question = "¿Cuál es el saludo?",
+            options = listOf("Hello", "Bye", "Thanks"),
+            correctIndex = 0,
+        )
+
     private fun twoVoiceLesson(): Lesson = lessonWith(speakRepeat("e1", "the cat is here"), speakRepeat("e2", "good morning"))
 
     private fun viewModel(

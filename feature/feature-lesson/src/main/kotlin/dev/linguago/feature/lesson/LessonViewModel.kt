@@ -94,6 +94,8 @@ data class FreeSpeakingState(
     val breakdown: FreeSpeakingFeedback? = null,
     val grammarLabels: List<String> = emptyList(),
     val selfAssessment: Map<Int, Int> = emptyMap(),
+    /** Respuesta escrita cuando el micrófono está silenciado (modo sin voz). */
+    val writtenText: String = "",
 )
 
 /**
@@ -200,7 +202,24 @@ data class LessonUiState(
     val dailyXpGoal: Int = DEFAULT_DAILY_XP_GOAL,
     /** Días de racha activos al cerrar la lección. */
     val streakDays: Int = 0,
-)
+    /** El micrófono queda silenciado hasta este epoch (ms); 0 = activo. */
+    val voiceMutedUntilEpochMs: Long = 0L,
+) {
+    /** Voz silenciada temporalmente: se omite SpeakRepeat o se escribe la respuesta. */
+    val voiceMuted: Boolean
+        get() = System.currentTimeMillis() < voiceMutedUntilEpochMs
+
+    /**
+     * Hay una respuesta no vacía (grabada o escrita) y todos los criterios de
+     * autoevaluación marcados: única condición para poder comprobar.
+     */
+    val canSubmitFreeSpeaking: Boolean
+        get() {
+            val exercise = exercises.getOrNull(index) as? Exercise.FreeSpeakingPrompt ?: return false
+            return !freeSpeaking.transcript.isNullOrBlank() &&
+                freeSpeaking.selfAssessment.size >= exercise.selfAssessmentCriteria.size
+        }
+}
 
 /**
  * Motor de aprendizaje (RFC §3.2). Cada respuesta pasa por el
@@ -239,12 +258,19 @@ class LessonViewModel
         private var freeSpeakingStartedAt = 0L
         private val gradedExercises = mutableSetOf<String>()
         private val correctedMistakes = mutableSetOf<String>()
+        private val requeuedMistakes = mutableSetOf<String>()
         private var finishing = false
 
         init {
             viewModelScope.launch {
                 observeHeartsUseCase().collect { hearts ->
-                    _uiState.update { state -> state.copy(hearts = hearts.hearts) }
+                    _uiState.update { state ->
+                        // Durante la sesión activa se ignora la regeneración
+                        // pasiva (solo baja si el repositorio baja): el HUD no
+                        // debe subir solo entre respuestas. La recuperación por
+                        // racha se aplica explícita en maybeRecoverHeart().
+                        state.copy(hearts = minOf(state.hearts, hearts.hearts))
+                    }
                 }
             }
             viewModelScope.launch {
@@ -386,12 +412,41 @@ class LessonViewModel
             }
         }
 
-        /** Prepara una nueva grabación oral conservando el ejercicio actual. */
-        fun restartFreeSpeaking() {
-            val state = _uiState.value
-            if (state.feedback != null || state.answerLocked) return
+        /**
+         * Reintenta la producción oral desde cero: limpia el feedback y el
+         * estado de envío previos (aunque el intento anterior estuviera
+         * calificado) para que «Comprobar» vuelva a estar disponible.
+         */
+        fun retryFreeSpeaking() {
             if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
-            _uiState.update { it.copy(freeSpeaking = FreeSpeakingState()) }
+            _uiState.update {
+                it.copy(
+                    freeSpeaking = FreeSpeakingState(),
+                    feedback = null,
+                    answerLocked = false,
+                    submitting = false,
+                    retryCount = 0,
+                    heartConsumedForExercise = false,
+                    xpAwardedForExercise = false,
+                )
+            }
+        }
+
+        /** Texto de la respuesta escrita (modo sin micrófono). */
+        fun updateFreeSpeakingText(text: String) {
+            if (_uiState.value.feedback != null || _uiState.value.answerLocked) return
+            _uiState.update { it.copy(freeSpeaking = it.freeSpeaking.copy(writtenText = text)) }
+        }
+
+        /** Usa la respuesta escrita como transcripción para el desglose. */
+        fun submitWrittenFreeSpeaking() {
+            if (_uiState.value.feedback != null || _uiState.value.answerLocked) return
+            if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
+            val text =
+                _uiState.value.freeSpeaking.writtenText
+                    .trim()
+            if (text.isEmpty()) return
+            finishFreeSpeaking(transcript = text, durationMillis = 0L)
         }
 
         /** Evalúa la respuesta oral (autoevaluación incluida) y la envía (F2.5). */
@@ -399,9 +454,9 @@ class LessonViewModel
             val exercise = currentExercise() as? Exercise.FreeSpeakingPrompt ?: return
             val state = _uiState.value
             if (state.feedback != null || state.answerLocked) return
+            if (!state.canSubmitFreeSpeaking) return
             val transcript = state.freeSpeaking.transcript ?: return
             val criteria = exercise.selfAssessmentCriteria.size
-            if (state.freeSpeaking.selfAssessment.size < criteria) return
             val score =
                 if (criteria == 0) {
                     null
@@ -473,6 +528,9 @@ class LessonViewModel
         fun skipFreeSpeaking() {
             if (_uiState.value.feedback != null || _uiState.value.answerLocked) return
             if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
+            _uiState.update {
+                it.copy(voiceMutedUntilEpochMs = System.currentTimeMillis() + VOICE_MUTE_MILLIS)
+            }
             submitAnswer(
                 ExerciseAnswer.FreeSpoken(transcript = "", durationMillis = 0L),
                 session?.lesson?.grammarPoints.orEmpty(),
@@ -592,12 +650,16 @@ class LessonViewModel
         fun skipSpeech() {
             val state = _uiState.value
             if (state.listening || state.feedback != null || state.answerLocked) return
-            val giveUpSecondChance = state.currentVoiceAttempts >= 1 && state.speechAvailable
+            // Silencia la voz 15 minutos: los siguientes ejercicios de voz se
+            // omiten solos o pasan a modo escrito (B-02: sin corazón ni combo).
+            _uiState.update {
+                it.copy(voiceMutedUntilEpochMs = System.currentTimeMillis() + VOICE_MUTE_MILLIS)
+            }
             submitAnswer(
                 ExerciseAnswer.SpokenText(""),
-                consumeHeart = giveUpSecondChance,
+                consumeHeart = false,
                 allowRetry = false,
-                skipped = !giveUpSecondChance,
+                skipped = true,
             )
         }
 
@@ -806,6 +868,7 @@ class LessonViewModel
                 finishLesson()
                 return
             }
+            requeuedMistakes.clear()
             _uiState.update {
                 it.copy(
                     exercises = state.mistakes,
@@ -1042,6 +1105,12 @@ class LessonViewModel
         /** Prepara los paneles de respuesta del ejercicio `index`. */
         private fun prepareExercise(index: Int) {
             val exercise = _uiState.value.exercises.getOrNull(index) ?: return
+            if (exercise is Exercise.SpeakRepeat && isVoiceMuted()) {
+                // Micrófono silenciado: se omite en silencio y se sigue.
+                _uiState.update { it.copy(skippedCount = it.skippedCount + 1) }
+                advanceSilently(index)
+                return
+            }
             _uiState.update {
                 it.copy(
                     feedback = null,
@@ -1124,6 +1193,23 @@ class LessonViewModel
             }
         }
 
+        private fun isVoiceMuted(): Boolean = System.currentTimeMillis() < _uiState.value.voiceMutedUntilEpochMs
+
+        /** Avanza sin feedback tras omitir automáticamente un ejercicio de voz. */
+        private fun advanceSilently(index: Int) {
+            val state = _uiState.value
+            val nextIndex = index + 1
+            when {
+                nextIndex < state.exercises.size -> {
+                    _uiState.update { it.copy(index = nextIndex, feedback = null) }
+                    prepareExercise(nextIndex)
+                }
+                !state.correctingMistakes && state.mistakes.isNotEmpty() ->
+                    _uiState.update { it.copy(showMistakeReview = true, feedback = null) }
+                else -> finishLesson()
+            }
+        }
+
         /** Prepara el tablero de parejas de `SemanticMatch`/`MatchPairs`. */
         private fun preparePairs(total: Int) {
             _uiState.update {
@@ -1202,6 +1288,13 @@ class LessonViewModel
                             correctOverride ?: (grading.isCorrect || dictationApproved || voiceApproved)
                         val voiceSecondChance = firstVoiceAttempt && !grading.isCorrect
                         val correctedNow = correction && isCorrect && correctedMistakes.add(exercise.id.value)
+                        // Un solo reintento por ejercicio en la revisión: si
+                        // vuelve a fallar tras el re-encolado, se avanza.
+                        val requeueNow =
+                            correction &&
+                                !isCorrect &&
+                                !voiceSecondChance &&
+                                requeuedMistakes.add(exercise.id.value)
                         // En la segunda oportunidad el ejercicio no queda
                         // calificado: el intento siguiente (o «Continuar») sí
                         // aplica la penalización estándar una sola vez.
@@ -1220,6 +1313,7 @@ class LessonViewModel
                             val consumed = shouldConsumeHeart && !isCorrect
                             val canRetry =
                                 !skipped &&
+                                    !correction &&
                                     RetryPolicy.canRetry(
                                         exercise = exercise,
                                         isCorrect = isCorrect,
@@ -1297,8 +1391,7 @@ class LessonViewModel
                                 // incrementos fantasma por regeneración).
                                 hearts = if (correction) current.hearts else outcome.hearts?.hearts ?: current.hearts,
                                 exercises =
-                                    if (correction && !isCorrect && !voiceSecondChance) {
-                                        // Vuelve al final de la cola hasta resolverse.
+                                    if (requeueNow) {
                                         current.exercises + exercise
                                     } else {
                                         current.exercises
@@ -1401,6 +1494,8 @@ class LessonViewModel
          */
         private suspend fun maybeRecoverHeart() {
             val state = _uiState.value
+            // En la remediación no se tocan corazones, ni por racha.
+            if (state.correctingMistakes) return
             if (!ComboRules.shouldRecoverHeart(state.combo, state.hearts, HEARTS_MAX)) return
             val hearts = recoverHeartUseCase()
             if (hearts is Result.Success) {
@@ -1574,5 +1669,6 @@ class LessonViewModel
             private const val WAVE_BARS = 48
             private const val MAX_SELF_ASSESSMENT_LEVEL = 2
             private const val MISMATCH_FLASH_MILLIS = 350L
+            private const val VOICE_MUTE_MILLIS = 15 * 60_000L
         }
     }

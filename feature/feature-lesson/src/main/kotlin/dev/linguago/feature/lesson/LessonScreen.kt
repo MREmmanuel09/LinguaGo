@@ -178,10 +178,11 @@ fun LessonScreen(
         }
     }
     // Reintento de grabación tras una respuesta incompleta: reinicia la
-    // revisión y arranca de nuevo por el mismo flujo de permiso.
+    // revisión y arranca de nuevo por el mismo flujo de permiso (o deja el
+    // modo escrito si la voz está silenciada).
     val onFreeSpeakRestart: () -> Unit = {
-        viewModel.restartFreeSpeaking()
-        onFreeSpeakStart()
+        viewModel.retryFreeSpeaking()
+        if (!uiState.voiceMuted) onFreeSpeakStart()
     }
 
     LessonContent(
@@ -204,6 +205,8 @@ fun LessonScreen(
         micPermissionDenied = micPermissionDenied,
         onFreeSpeakStart = onFreeSpeakStart,
         onFreeSpeakRestart = onFreeSpeakRestart,
+        onFreeSpeakWrittenChange = viewModel::updateFreeSpeakingText,
+        onFreeSpeakWrittenSubmit = viewModel::submitWrittenFreeSpeaking,
         onFreeSpeakStop = viewModel::stopFreeSpeaking,
         onFreeSpeakRate = viewModel::rateFreeSpeaking,
         onSubmitFreeSpeaking = viewModel::submitFreeSpeaking,
@@ -276,6 +279,8 @@ private fun LessonContent(
     micPermissionDenied: Boolean = false,
     onFreeSpeakStart: () -> Unit,
     onFreeSpeakRestart: () -> Unit,
+    onFreeSpeakWrittenChange: (String) -> Unit,
+    onFreeSpeakWrittenSubmit: () -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onSubmitFreeSpeaking: () -> Unit,
@@ -358,6 +363,8 @@ private fun LessonContent(
                 micPermissionDenied = micPermissionDenied,
                 onFreeSpeakStart = onFreeSpeakStart,
                 onFreeSpeakRestart = onFreeSpeakRestart,
+                onFreeSpeakWrittenChange = onFreeSpeakWrittenChange,
+                onFreeSpeakWrittenSubmit = onFreeSpeakWrittenSubmit,
                 onFreeSpeakStop = onFreeSpeakStop,
                 onFreeSpeakRate = onFreeSpeakRate,
                 onSubmitFreeSpeaking = onSubmitFreeSpeaking,
@@ -396,6 +403,8 @@ private fun ExerciseStage(
     micPermissionDenied: Boolean = false,
     onFreeSpeakStart: () -> Unit,
     onFreeSpeakRestart: () -> Unit,
+    onFreeSpeakWrittenChange: (String) -> Unit,
+    onFreeSpeakWrittenSubmit: () -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onSubmitFreeSpeaking: () -> Unit,
@@ -556,6 +565,8 @@ private fun ExerciseStage(
                         onPlayAtSpeed = onPlayAtSpeed,
                         onFreeSpeakStart = onFreeSpeakStart,
                         onFreeSpeakRestart = onFreeSpeakRestart,
+                        onFreeSpeakWrittenChange = onFreeSpeakWrittenChange,
+                        onFreeSpeakWrittenSubmit = onFreeSpeakWrittenSubmit,
                         onFreeSpeakStop = onFreeSpeakStop,
                         onFreeSpeakRate = onFreeSpeakRate,
                         onFreeSpeakSkip = onFreeSpeakSkip,
@@ -579,7 +590,7 @@ private fun ExerciseStage(
                     uiState.clozeFilled.size == exercise.blanks.size,
             freeSpeakingReady =
                 exercise is Exercise.FreeSpeakingPrompt && uiState.freeSpeaking.transcript != null,
-            freeSpeakingComplete = freeSpeakingComplete,
+            freeSpeakingComplete = uiState.canSubmitFreeSpeaking,
             typedTextReady = uiState.typedText.isNotBlank(),
             glossary = uiState.glossary,
             onSubmitSelection = onSubmitSelection,
@@ -634,6 +645,8 @@ private fun Renderer(
     onPlayAtSpeed: (Float) -> Unit,
     onFreeSpeakStart: () -> Unit,
     onFreeSpeakRestart: () -> Unit,
+    onFreeSpeakWrittenChange: (String) -> Unit,
+    onFreeSpeakWrittenSubmit: () -> Unit,
     onFreeSpeakStop: () -> Unit,
     onFreeSpeakRate: (Int, Int) -> Unit,
     onFreeSpeakSkip: () -> Unit,
@@ -854,6 +867,10 @@ private fun Renderer(
                 onRestartRecording = onFreeSpeakRestart,
                 onStop = onFreeSpeakStop,
                 minExpectedWords = FreeSpeakingRules.minExpectedWords(exercise.modelAnswer),
+                writtenMode = uiState.voiceMuted,
+                writtenText = uiState.freeSpeaking.writtenText,
+                onWrittenTextChange = onFreeSpeakWrittenChange,
+                onSubmitWritten = onFreeSpeakWrittenSubmit,
                 onRate = onFreeSpeakRate,
                 onPlayModel = onPlayModelAnswer,
                 onSkip = onFreeSpeakSkip,
@@ -1748,6 +1765,8 @@ private fun LessonScreenPreview() {
             onSkipSpeech = {},
             onFreeSpeakStart = {},
             onFreeSpeakRestart = {},
+            onFreeSpeakWrittenChange = {},
+            onFreeSpeakWrittenSubmit = {},
             onFreeSpeakStop = {},
             onFreeSpeakRate = { _, _ -> },
             onSubmitFreeSpeaking = {},
