@@ -211,8 +211,10 @@ class SpeechCaptureTest {
 
         val updates = collectUpdates(speechCapture)
 
-        // 2 lecturas del bucle + ~300 ms de drenado (6 chunks de 50 ms).
-        assertTrue(source.readCount >= 9)
+        // 2 lecturas del bucle + ~450 ms de drenado (9 chunks de 50 ms).
+        assertTrue(source.readCount >= 11)
+        // Antes del finalResult se inyecta el bloque de silencio de vaciado.
+        assertTrue(recognizer.silenceFlushes >= SpeechCapture.SILENCE_FLUSH_CHUNKS)
         assertEquals("hola mundo", updates.last().finalText)
     }
 
@@ -426,12 +428,17 @@ class SpeechCaptureTest {
         private var endpointResult = ""
 
         val acceptedFirstBytes = mutableListOf<Int>()
+        var silenceFlushes = 0
 
         override fun acceptWaveForm(
             buffer: ByteArray,
             length: Int,
         ): Boolean {
-            if (buffer.isNotEmpty()) acceptedFirstBytes += buffer[0].toInt()
+            if ((0 until length).all { index -> buffer[index] == 0.toByte() }) {
+                silenceFlushes++
+            } else if (buffer.isNotEmpty()) {
+                acceptedFirstBytes += buffer[0].toInt()
+            }
             val step = steps.getOrElse(reads) { Step(endpoint = false) }
             reads++
             endpointResult = step.result

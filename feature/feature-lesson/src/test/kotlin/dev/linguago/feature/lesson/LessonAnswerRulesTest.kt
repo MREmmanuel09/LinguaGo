@@ -198,6 +198,15 @@ class LessonAnswerRulesTest {
             listOf("gripping"),
             (result as VoiceRepeatEvaluation.AcceptedWithPronunciationTip).tip.missingWords,
         )
+        // 7/8 = 87.5 %: por encima del 85 %, siempre ámbar aprobado.
+        assertEquals(
+            7f / 8f,
+            VoiceRepeatRules.similarity(
+                "the series that you recommended is really",
+                "the series that you recommended is really gripping",
+            ),
+            0.001f,
+        )
     }
 
     @Test

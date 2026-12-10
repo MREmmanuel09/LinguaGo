@@ -121,8 +121,8 @@ internal class PreRollBuffer(
  * de [PRE_ROLL_CHUNKS] fragmentos (400 ms) entrega el ataque inicial completo
  * antes del flujo en vivo. Termina al agotar el plazo, por cancelación
  * cooperativa o cuando [shouldStop] pide cerrar: entonces se siguen leyendo
- * los frames pendientes durante [FINAL_DRAIN_NANOS] (350 ms) antes del
- * `finalResult`. En todos los casos libera la fuente y cierra el recognizer
+ * los frames pendientes durante [FINAL_DRAIN_NANOS] (450 ms), inyecta 250 ms
+ * de silencio PCM y solo entonces llama al `finalResult`. En todos los casos libera la fuente y cierra el recognizer
  * en `finally`.
  *
  * Tolerancia al endpoint prematuro de Vosk (ADR-043): el endpoint corta en
@@ -231,8 +231,8 @@ internal class SpeechCapture(
                 }
             }
             if (stopRequested) {
-                // Parada manual: se drena el búfer antes del finalResult para
-                // no amputar la última sílaba.
+                // Parada manual: se siguen leyendo frames reales del búfer
+                // antes del finalResult para no amputar la última sílaba.
                 val until = nanoTime() + FINAL_DRAIN_NANOS
                 while (nanoTime() < until) {
                     val drainNow = nanoTime()
@@ -240,6 +240,9 @@ internal class SpeechCapture(
                     if (read <= 0) break
                     preRoll.offer(buffer, read) { chunk, length -> process(chunk, length, drainNow) }
                 }
+                // Bloque final de silencio PCM: fuerza a Vosk a vaciar su
+                // ventana acústica interna antes de pedir el resultado.
+                flushSilence(activeRecognizer)
             }
             preRoll.drain { chunk, length -> process(chunk, length, nanoTime()) }
             text = merge(text, partial.ifBlank { activeRecognizer.finalText() })
@@ -248,6 +251,14 @@ internal class SpeechCapture(
         } finally {
             runCatching { source.release() }
             runCatching { recognizer?.close() }
+        }
+    }
+
+    /** Alimenta [SILENCE_FLUSH_CHUNKS] fragmentos de silencio PCM al recognizer. */
+    private fun flushSilence(recognizer: StreamRecognizer) {
+        val silence = ByteArray(STREAM_CHUNK_BYTES)
+        repeat(SILENCE_FLUSH_CHUNKS) {
+            recognizer.acceptWaveForm(silence, silence.size)
         }
     }
 
@@ -305,7 +316,10 @@ internal class SpeechCapture(
         const val DEFAULT_ENDPOINT_GRACE_NANOS = 1_200_000_000L
 
         /** Drenado del búfer tras una parada manual antes del finalResult. */
-        const val FINAL_DRAIN_NANOS = 350_000_000L
+        const val FINAL_DRAIN_NANOS = 450_000_000L
+
+        /** 250 ms de silencio (5 fragmentos de 50 ms) para vaciar la ventana de Vosk. */
+        const val SILENCE_FLUSH_CHUNKS = 5
 
         /** Pre-captura circular: 8 chunks de 50 ms = 400 ms de ataque inicial. */
         const val PRE_ROLL_CHUNKS = 8

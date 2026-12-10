@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -524,7 +525,11 @@ private fun ExerciseStage(
             modifier =
                 Modifier
                     .weight(1f)
-                    .verticalScroll(exerciseScroll),
+                    .verticalScroll(exerciseScroll)
+                    .navigationBarsPadding()
+                    // Espacio reservado para el sheet de feedback activo: el
+                    // auto-scroll de arriba deja la transcripción encima.
+                    .padding(bottom = if (uiState.feedback != null) FEEDBACK_RESERVED_DP.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AnimatedContent(
@@ -1039,6 +1044,9 @@ private fun FeedbackPanel(
 /** Separación entre los dos pulsos hápticos del estado de error. */
 private const val HAPTIC_ERROR_GAP_MILLIS = 90L
 
+/** Aire extra al final del scroll cuando el sheet de feedback está visible. */
+private const val FEEDBACK_RESERVED_DP = 72
+
 /**
  * Panel ámbar de advertencia (ADR-067/ADR-068): superficie y acento de aviso,
  * contenido libre y una única acción «Continuar». Es el patrón compartido del
@@ -1198,7 +1206,7 @@ private fun VoiceRetryPanel(
             onClick = onContinue,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
-            Text(text = "Continuar sin recuperar")
+            Text(text = "Saltar (pierde 1 ❤️)")
         }
     }
 }
