@@ -871,6 +871,7 @@ private fun Renderer(
                 writtenText = uiState.freeSpeaking.writtenText,
                 onWrittenTextChange = onFreeSpeakWrittenChange,
                 onSubmitWritten = onFreeSpeakWrittenSubmit,
+                startedAtMillis = uiState.freeSpeaking.startedAtMillis,
                 onRate = onFreeSpeakRate,
                 onPlayModel = onPlayModelAnswer,
                 onSkip = onFreeSpeakSkip,

@@ -3,6 +3,7 @@ package dev.linguago.feature.lesson
 import androidx.lifecycle.SavedStateHandle
 import dev.linguago.core.audio.AudioEngineState
 import dev.linguago.core.audio.EngineReadiness
+import dev.linguago.core.audio.RecordingMode
 import dev.linguago.core.audio.SpeechCaptureUpdate
 import dev.linguago.core.audio.SttEngine
 import dev.linguago.core.audio.TranscriptionResult
@@ -358,6 +359,28 @@ class LessonViewModelTest {
         )
 
     @Test
+    fun `la captura corta el tts antes de abrir el microfono`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val tts = FakeTtsEngine()
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(speakRepeat("e1", "one"), freeSpeaking("e2")),
+                hearts = hearts,
+                stt = stt,
+                tts = tts,
+            )
+
+        stt.transcript = "one"
+        viewModel.transcribeSpoken()
+        assertEquals(1, tts.stopCalls)
+
+        viewModel.advance()
+        viewModel.startFreeSpeaking()
+        assertEquals(2, tts.stopCalls)
+    }
+
+    @Test
     fun `tras reintentar produccion oral se puede comprobar`() {
         val hearts = FakeHearts(initial = 5)
         val stt = FakeSttEngine()
@@ -509,6 +532,7 @@ class LessonViewModelTest {
         stt: FakeSttEngine,
         complete: CompleteLessonFake = CompleteLessonFake(),
         progress: FakeProgressRepository = FakeProgressRepository(),
+        tts: FakeTtsEngine = FakeTtsEngine(),
     ): LessonViewModel =
         LessonViewModel(
             savedStateHandle =
@@ -524,7 +548,7 @@ class LessonViewModelTest {
             observeHeartsUseCase = ObserveHeartsFake(hearts),
             recoverHeartUseCase = RecoverHeartFake(hearts),
             consumeHeartUseCase = ConsumeHeartFake(hearts),
-            ttsEngine = FakeTtsEngine(),
+            ttsEngine = tts,
             sttEngine = stt,
             reviewRepository = FakeReviewRepository(),
             progressRepository = progress,
@@ -629,6 +653,12 @@ class LessonViewModelTest {
     }
 
     private class FakeTtsEngine : TtsEngine {
+        var stopCalls: Int = 0
+
+        override fun stop() {
+            stopCalls += 1
+        }
+
         override fun isReadyFor(language: Language): Boolean = true
 
         override fun stateFor(language: Language): StateFlow<AudioEngineState> = MutableStateFlow(AudioEngineState.Ready)
@@ -658,6 +688,7 @@ class LessonViewModelTest {
         override fun observeTranscription(
             language: Language,
             hints: List<String>,
+            mode: RecordingMode,
         ): Flow<SpeechCaptureUpdate> = emptyFlow()
 
         override suspend fun transcribe(

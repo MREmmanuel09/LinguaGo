@@ -28,6 +28,11 @@ public class DefaultTtsEngine
             system.warmUp(language)
         }
 
+        override fun stop() {
+            piper.stop()
+            system.stop()
+        }
+
         override suspend fun speak(
             text: String,
             language: Language,

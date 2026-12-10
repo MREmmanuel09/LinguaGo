@@ -55,6 +55,11 @@ public class SystemTtsEngine
             }
         }
 
+        /** Corta la locución en curso del TTS del sistema. */
+        override fun stop() {
+            tts.stop()
+        }
+
         override suspend fun speak(
             text: String,
             language: Language,

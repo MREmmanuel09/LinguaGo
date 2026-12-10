@@ -47,6 +47,12 @@ public class PiperTtsEngine
         private val lifecycle = Mutex()
         private val warmup = WarmupStateRegistry()
 
+        @Volatile
+        private var stopRequested = false
+
+        @Volatile
+        private var activeTrack: AudioTrack? = null
+
         override fun isReadyFor(language: Language): Boolean = warmup.isReady(language)
 
         override fun stateFor(language: Language): StateFlow<AudioEngineState> = warmup.stateOf(language)
@@ -70,6 +76,7 @@ public class PiperTtsEngine
             language: Language,
             speed: Float,
         ) {
+            stopRequested = false
             if (!isReadyFor(language)) warmUp(language)
             val voice = voices[language] ?: return
             lane(language).use { engine ->
@@ -79,6 +86,15 @@ public class PiperTtsEngine
                     currentCoroutineContext().ensureActive()
                     if (audio != null) playBlocking(audio.samples, audio.sampleRate)
                 }
+            }
+        }
+
+        /** Corta la reproducción en curso (el bucle sale en el siguiente chunk). */
+        override fun stop() {
+            stopRequested = true
+            activeTrack?.let { track ->
+                runCatching { track.pause() }
+                runCatching { track.flush() }
             }
         }
 
@@ -259,10 +275,12 @@ public class PiperTtsEngine
                     .build()
 
             try {
+                activeTrack = track
                 track.play()
                 var offset = 0
                 while (offset < samples.size) {
                     currentCoroutineContext().ensureActive()
+                    if (stopRequested) return
                     val chunk = minOf(chunkSamples, samples.size - offset)
                     val written = track.write(samples, offset, chunk, AudioTrack.WRITE_BLOCKING)
                     if (written <= 0) return
@@ -270,9 +288,11 @@ public class PiperTtsEngine
                 }
                 while (track.playbackHeadPosition < samples.size) {
                     currentCoroutineContext().ensureActive()
+                    if (stopRequested) return
                     Thread.sleep(POLL_MILLIS)
                 }
             } finally {
+                activeTrack = null
                 runCatching { track.stop() }
                 runCatching { track.release() }
             }

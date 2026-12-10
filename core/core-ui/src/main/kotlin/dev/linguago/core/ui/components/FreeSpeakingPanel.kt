@@ -17,7 +17,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +43,7 @@ import dev.linguago.core.ui.feedback.feedbackClickable
 import dev.linguago.core.ui.theme.LinguaTheme
 import dev.linguago.core.ui.theme.LinguaTokens
 import dev.linguago.core.ui.theme.linguaExtendedColors
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -77,6 +82,7 @@ public fun FreeSpeakingPanel(
     writtenText: String = "",
     onWrittenTextChange: (String) -> Unit = {},
     onSubmitWritten: () -> Unit = {},
+    startedAtMillis: Long = 0L,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -96,6 +102,7 @@ public fun FreeSpeakingPanel(
                     waveform = waveform,
                     liveKeywords = liveKeywords,
                     partialTranscript = partialTranscript,
+                    startedAtMillis = startedAtMillis,
                     onStop = onStop,
                 )
             transcript != null ->
@@ -136,8 +143,10 @@ private fun RecordingSection(
     waveform: List<Float>,
     liveKeywords: List<String>,
     partialTranscript: String,
+    startedAtMillis: Long,
     onStop: () -> Unit,
 ) {
+    RecordingChronometer(startedAtMillis = startedAtMillis)
     VoiceWaveIndicator(
         active = true,
         bars = 16,
@@ -360,6 +369,37 @@ private fun ReadySection(
         Text(text = "No puedo hablar ahora")
     }
 }
+
+/**
+ * Cronómetro de la toma larga (ADR-070): `mm:ss / 03:00` en tiempo real,
+ * acotado al tope de seguridad de 3 minutos.
+ */
+@Composable
+private fun RecordingChronometer(startedAtMillis: Long) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startedAtMillis) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(CHRONOMETER_TICK_MILLIS)
+        }
+    }
+    val elapsed = (now - startedAtMillis).coerceIn(0L, LONG_FORM_MAX_MILLIS)
+    Text(
+        text = "${formatClock(elapsed)} / ${formatClock(LONG_FORM_MAX_MILLIS)}",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+private fun formatClock(millis: Long): String {
+    val seconds = millis / 1_000
+    return "%02d:%02d".format(seconds / 60, seconds % 60)
+}
+
+/** Tope de seguridad de la toma larga (3 minutos, ADR-070). */
+private const val LONG_FORM_MAX_MILLIS = 180_000L
+private const val CHRONOMETER_TICK_MILLIS = 500L
 
 @Composable
 private fun KeywordChip(term: String) {

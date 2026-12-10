@@ -212,7 +212,7 @@ class SpeechCaptureTest {
         val updates = collectUpdates(speechCapture)
 
         // 2 lecturas del bucle + ~300 ms de drenado (6 chunks de 50 ms).
-        assertTrue(source.readCount >= 8)
+        assertTrue(source.readCount >= 9)
         assertEquals("hola mundo", updates.last().finalText)
     }
 
@@ -260,6 +260,87 @@ class SpeechCaptureTest {
         assertEquals(1, recognizer.closeCount)
     }
 
+    @Test
+    fun `la toma larga acumula segmentos tras una pausa`() {
+        val clock = FakeClock()
+        val source = FakeSource(clock) { buffer -> fillConstant(buffer, 3277) }
+        val recognizer =
+            FakeRecognizer(
+                steps =
+                    listOf(
+                        FakeRecognizer.Step(endpoint = true, result = "hola"),
+                        FakeRecognizer.Step(endpoint = true, result = "mundo"),
+                    ),
+                partials = listOf("", "", "mundo"),
+                finalText = "mundo",
+            )
+        val speechCapture =
+            SpeechCapture(
+                createSource = { source },
+                createRecognizer = { recognizer },
+                nanoTime = clock::nanoTime,
+                maxCaptureNanos = 6 * CHUNK_NANOS,
+                minCaptureNanos = 0L,
+                endpointGraceNanos = 0L,
+                mode = RecordingMode.LongForm,
+                preRollChunks = 0,
+            )
+
+        val updates = collectUpdates(speechCapture)
+
+        // Tras la pausa (endpoint), lo anterior sigue visible en el parcial.
+        assertTrue(updates.any { update -> update.partialText == "hola mundo" })
+        assertEquals("hola mundo", updates.last().finalText)
+    }
+
+    @Test
+    fun `la toma larga se corta en el tope de tres minutos`() {
+        val clock = FakeClock()
+        val source = FakeSource(clock) { buffer -> fillConstant(buffer, 3277) }
+        val recognizer = FakeRecognizer()
+        val speechCapture =
+            SpeechCapture(
+                createSource = { source },
+                createRecognizer = { recognizer },
+                nanoTime = clock::nanoTime,
+                mode = RecordingMode.LongForm,
+                preRollChunks = 0,
+            )
+
+        collectUpdates(speechCapture)
+
+        assertEquals((180_000_000_000L / CHUNK_NANOS).toInt(), source.readCount)
+    }
+
+    @Test
+    fun `el pre-buffer entrega el ataque inicial completo y en orden`() {
+        val clock = FakeClock()
+        var counter = 0
+        val source =
+            FakeSource(clock) { buffer ->
+                counter++
+                val length = fillConstant(buffer, 3277)
+                buffer[0] = counter.toByte()
+                length
+            }
+        val recognizer = FakeRecognizer()
+        val speechCapture =
+            SpeechCapture(
+                createSource = { source },
+                createRecognizer = { recognizer },
+                nanoTime = clock::nanoTime,
+                maxCaptureNanos = 5 * CHUNK_NANOS,
+                minCaptureNanos = 0L,
+                endpointGraceNanos = 0L,
+                preRollChunks = 2,
+            )
+
+        collectUpdates(speechCapture)
+
+        // Ningún fragmento se pierde y el orden es el del micrófono.
+        assertEquals(listOf(1, 2, 3, 4, 5), recognizer.acceptedFirstBytes)
+    }
+
     private fun capture(
         clock: FakeClock,
         source: PcmSource,
@@ -267,7 +348,16 @@ class SpeechCaptureTest {
         maxCaptureNanos: Long = 3 * CHUNK_NANOS,
         minCaptureNanos: Long = 0L,
         endpointGraceNanos: Long = 0L,
-    ): SpeechCapture = SpeechCapture(source, recognizer, clock::nanoTime, maxCaptureNanos, minCaptureNanos, endpointGraceNanos)
+    ): SpeechCapture =
+        SpeechCapture(
+            source,
+            recognizer,
+            clock::nanoTime,
+            maxCaptureNanos,
+            minCaptureNanos,
+            endpointGraceNanos,
+            preRollChunks = 0,
+        )
 
     private fun collectUpdates(capture: SpeechCapture): List<SpeechCaptureUpdate> =
         runBlocking {
@@ -335,10 +425,13 @@ class SpeechCaptureTest {
         private var lastPartial = ""
         private var endpointResult = ""
 
+        val acceptedFirstBytes = mutableListOf<Int>()
+
         override fun acceptWaveForm(
             buffer: ByteArray,
             length: Int,
         ): Boolean {
+            if (buffer.isNotEmpty()) acceptedFirstBytes += buffer[0].toInt()
             val step = steps.getOrElse(reads) { Step(endpoint = false) }
             reads++
             endpointResult = step.result

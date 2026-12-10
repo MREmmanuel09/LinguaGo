@@ -71,6 +71,7 @@ public class VoskSttEngine
         override fun observeTranscription(
             language: Language,
             hints: List<String>,
+            mode: RecordingMode,
         ): Flow<SpeechCaptureUpdate> =
             flow {
                 if (!isReadyFor(language)) warmUp(language)
@@ -88,6 +89,7 @@ public class VoskSttEngine
                         },
                         nanoTime = System::nanoTime,
                         shouldStop = { stopRequested.get() },
+                        mode = mode,
                     ).run { update -> emit(update) }
                 }
             }.flowOn(Dispatchers.IO)
@@ -267,7 +269,8 @@ private class AudioRecordSource(
 ) : PcmSource {
     private val recorder =
         AudioRecord(
-            MediaRecorder.AudioSource.MIC,
+            // Voz del sistema con cancelación de eco y supresión de ruido (ADR-070).
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
             sampleRateHz,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.linguago.core.audio.RecordingMode
 import dev.linguago.core.audio.SttEngine
 import dev.linguago.core.audio.TtsEngine
 import dev.linguago.core.audio.isWarmingUp
@@ -96,6 +97,8 @@ data class FreeSpeakingState(
     val selfAssessment: Map<Int, Int> = emptyMap(),
     /** Respuesta escrita cuando el micrófono está silenciado (modo sin voz). */
     val writtenText: String = "",
+    /** Epoch (ms) en que empezó la grabación; 0 si no hay toma activa. */
+    val startedAtMillis: Long = 0L,
 )
 
 /**
@@ -333,31 +336,45 @@ class LessonViewModel
             val state = _uiState.value
             val busy = state.freeSpeaking.recording || state.feedback != null
             if (busy || !state.speechAvailable || state.answerLocked) return
+            // Sin audio de referencia sonando durante la toma.
+            ttsEngine.stop()
             freeSpeakingStartedAt = System.currentTimeMillis()
-            _uiState.update { it.copy(freeSpeaking = FreeSpeakingState(recording = true)) }
+            _uiState.update {
+                it.copy(
+                    freeSpeaking =
+                        FreeSpeakingState(
+                            recording = true,
+                            startedAtMillis = freeSpeakingStartedAt,
+                        ),
+                )
+            }
             freeSpeakingJob =
                 viewModelScope.launch {
                     var partialTranscript = ""
                     var finalTranscript = ""
                     try {
-                        sttEngine.observeTranscription(language).collect { update ->
-                            if (update.partialText.isNotBlank()) partialTranscript = update.partialText
-                            update.finalText?.let { text -> finalTranscript = text }
-                            val keywords =
-                                FreeSpeakingHeuristicGrader.coveredClusterTerms(exercise, partialTranscript)
-                            _uiState.update { current ->
-                                current.copy(
-                                    freeSpeaking =
-                                        current.freeSpeaking.copy(
-                                            waveform =
-                                                (current.freeSpeaking.waveform + amplitudeOf(update.rmsDb))
-                                                    .takeLast(WAVE_BARS),
-                                            liveKeywords = keywords,
-                                            partialTranscript = partialTranscript,
-                                        ),
-                                )
+                        // Toma larga: sin corte por pausas, tope de 3 minutos y
+                        // parada manual (ADR-070).
+                        sttEngine
+                            .observeTranscription(language, mode = RecordingMode.LongForm)
+                            .collect { update ->
+                                if (update.partialText.isNotBlank()) partialTranscript = update.partialText
+                                update.finalText?.let { text -> finalTranscript = text }
+                                val keywords =
+                                    FreeSpeakingHeuristicGrader.coveredClusterTerms(exercise, partialTranscript)
+                                _uiState.update { current ->
+                                    current.copy(
+                                        freeSpeaking =
+                                            current.freeSpeaking.copy(
+                                                waveform =
+                                                    (current.freeSpeaking.waveform + amplitudeOf(update.rmsDb))
+                                                        .takeLast(WAVE_BARS),
+                                                liveKeywords = keywords,
+                                                partialTranscript = partialTranscript,
+                                            ),
+                                    )
+                                }
                             }
-                        }
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (_: Exception) {
@@ -617,6 +634,9 @@ class LessonViewModel
             val state = _uiState.value
             val busy = state.listening || state.feedback != null
             if (busy || !state.speechAvailable || state.answerLocked) return
+            // Corta el audio de referencia antes de abrir el micrófono: si
+            // siguiera sonando, Vosk lo captaría como habla del usuario.
+            ttsEngine.stop()
             _uiState.update { it.copy(listening = true, recognized = null) }
             // Sesgo del STT hacia la frase objetivo: en repetición reduce las
             // sustituciones del reconocedor (Vosk lo usa como gramática).

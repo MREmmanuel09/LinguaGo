@@ -6,6 +6,18 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.sqrt
 
+/** Modo de captura (ADR-070): frase corta con corte por silencio o toma larga manual. */
+public enum class RecordingMode {
+    /** Frase corta: corta por endpoint/silencio y tope de 10 s. */
+    ShortPhrase,
+
+    /**
+     * Toma larga (producción oral): sin VAD por pausas, tope de seguridad de
+     * 3 minutos y parada únicamente manual.
+     */
+    LongForm,
+}
+
 /** Actualización de la captura en vivo para el visualizador de onda (ADR-020). */
 public data class SpeechCaptureUpdate(
     /** Energía RMS en dBFS (≤ 0; el silencio cae al piso [SpeechCapture.SILENCE_DB]). */
@@ -46,22 +58,82 @@ internal interface StreamRecognizer {
 }
 
 /**
- * Bucle de captura streaming (ADR-020): lee chunks de ~50 ms (1600 bytes a
- * 16 kHz mono 16-bit), calcula la energía RMS sin asignaciones por frame y
- * emite un [SpeechCaptureUpdate] por lectura. Termina al agotar
- * [maxCaptureNanos], por cancelación cooperativa o cuando [shouldStop] pide
- * cerrar: en ese último caso se siguen leyendo los frames pendientes durante
- * [FINAL_DRAIN_NANOS] antes del `finalResult`, para no amputar la última
- * sílaba. En todos los casos libera la fuente y cierra el recognizer en
- * `finally`.
+ * Buffer circular de pre-captura: retiene los últimos [slots] fragmentos y,
+ * cuando se llena, entrega el más antiguo al recognizer. Así el ataque
+ * inicial del audio llega completo y en orden antes que el resto del flujo,
+ * en vez de en fragmentos de arranque en frío. Sin asignaciones por frame:
+ * un único anillo y un único scratch reutilizado.
+ */
+internal class PreRollBuffer(
+    private val chunkBytes: Int,
+    private val slots: Int,
+) {
+    private val data = ByteArray(chunkBytes * slots.coerceAtLeast(1))
+    private val lengths = IntArray(slots.coerceAtLeast(1))
+    private val scratch = ByteArray(chunkBytes)
+    private var count = 0
+    private var next = 0
+
+    inline fun offer(
+        source: ByteArray,
+        length: Int,
+        consume: (ByteArray, Int) -> Unit,
+    ) {
+        if (slots <= 0) {
+            consume(source, length)
+            return
+        }
+        val copy = minOf(length, chunkBytes)
+        if (count < slots) {
+            source.copyInto(data, next * chunkBytes, 0, copy)
+            lengths[next] = copy
+            next = (next + 1) % slots
+            count++
+            return
+        }
+        val oldest = next
+        val oldestLength = lengths[oldest]
+        data.copyInto(scratch, 0, oldest * chunkBytes, oldest * chunkBytes + oldestLength)
+        source.copyInto(data, oldest * chunkBytes, 0, copy)
+        lengths[oldest] = copy
+        next = (oldest + 1) % slots
+        consume(scratch, oldestLength)
+    }
+
+    /** Entrega lo retenido en orden (una sola vez). */
+    inline fun drain(consume: (ByteArray, Int) -> Unit) {
+        if (slots <= 0) return
+        val first = (next - count + slots) % slots
+        repeat(count) { index ->
+            val slot = (first + index) % slots
+            val length = lengths[slot]
+            data.copyInto(scratch, 0, slot * chunkBytes, slot * chunkBytes + length)
+            consume(scratch, length)
+        }
+        count = 0
+    }
+}
+
+/**
+ * Bucle de captura streaming (ADR-020/ADR-070): lee chunks de ~50 ms
+ * (1600 bytes a 16 kHz mono 16-bit), calcula la energía RMS sin asignaciones
+ * por frame y emite un [SpeechCaptureUpdate] por lectura. Un buffer circular
+ * de [PRE_ROLL_CHUNKS] fragmentos (400 ms) entrega el ataque inicial completo
+ * antes del flujo en vivo. Termina al agotar el plazo, por cancelación
+ * cooperativa o cuando [shouldStop] pide cerrar: entonces se siguen leyendo
+ * los frames pendientes durante [FINAL_DRAIN_NANOS] (350 ms) antes del
+ * `finalResult`. En todos los casos libera la fuente y cierra el recognizer
+ * en `finally`.
  *
  * Tolerancia al endpoint prematuro de Vosk (ADR-043): el endpoint corta en
  * pausas breves y deja frases truncadas. Con [minCaptureNanos], todo
  * endpoint con texto que llegue antes de ese umbral no corta la captura: su
  * enunciado se concatena y se sigue escuchando; uno posterior abre una
  * ventana de gracia de [endpointGraceNanos]. Si dentro de la gracia llega
- * otro enunciado se concatena y la gracia se reinicia; si expira sin
- * nuevo audio, la captura termina con el texto acumulado.
+ * otro enunciado se concatena y la gracia se reinicia; si expira sin nuevo
+ * audio, la captura termina con el texto acumulado. En
+ * [RecordingMode.LongForm] no hay corte por silencio ni por gracia: solo la
+ * parada manual o el tope de [LONG_FORM_MAX_CAPTURE_NANOS].
  */
 internal class SpeechCapture(
     private val createSource: () -> PcmSource,
@@ -71,6 +143,8 @@ internal class SpeechCapture(
     private val minCaptureNanos: Long = DEFAULT_MIN_CAPTURE_NANOS,
     private val endpointGraceNanos: Long = DEFAULT_ENDPOINT_GRACE_NANOS,
     private val shouldStop: () -> Boolean = { false },
+    private val mode: RecordingMode = RecordingMode.ShortPhrase,
+    private val preRollChunks: Int = PRE_ROLL_CHUNKS,
 ) {
     constructor(
         source: PcmSource,
@@ -79,7 +153,19 @@ internal class SpeechCapture(
         maxCaptureNanos: Long = DEFAULT_MAX_CAPTURE_NANOS,
         minCaptureNanos: Long = DEFAULT_MIN_CAPTURE_NANOS,
         endpointGraceNanos: Long = DEFAULT_ENDPOINT_GRACE_NANOS,
-    ) : this({ source }, { recognizer }, nanoTime, maxCaptureNanos, minCaptureNanos, endpointGraceNanos, { false })
+        mode: RecordingMode = RecordingMode.ShortPhrase,
+        preRollChunks: Int = PRE_ROLL_CHUNKS,
+    ) : this(
+        { source },
+        { recognizer },
+        nanoTime,
+        maxCaptureNanos,
+        minCaptureNanos,
+        endpointGraceNanos,
+        { false },
+        mode,
+        preRollChunks,
+    )
 
     /**
      * Captura hasta la expiración de la gracia del endpoint, el plazo o la
@@ -88,6 +174,7 @@ internal class SpeechCapture(
      */
     suspend fun run(emit: suspend (SpeechCaptureUpdate) -> Unit): String {
         val buffer = ByteArray(STREAM_CHUNK_BYTES)
+        val preRoll = PreRollBuffer(chunkBytes = STREAM_CHUNK_BYTES, slots = preRollChunks)
         var text = ""
         var partial = ""
         var lastEndpointAt: Long? = null
@@ -99,11 +186,31 @@ internal class SpeechCapture(
             recognizer = activeRecognizer
             source.start()
             val startedAt = nanoTime()
-            val deadline = startedAt + maxCaptureNanos
+            val effectiveMax = if (mode == RecordingMode.LongForm) LONG_FORM_MAX_CAPTURE_NANOS else maxCaptureNanos
+            val effectiveGrace = if (mode == RecordingMode.LongForm) Long.MAX_VALUE else endpointGraceNanos
+            val deadline = startedAt + effectiveMax
             val minUntil = startedAt + minCaptureNanos
             var readFailed = false
             var graceDone = false
             var stopRequested = false
+
+            suspend fun process(
+                chunk: ByteArray,
+                length: Int,
+                now: Long,
+            ) {
+                rmsDb = rmsDbOf(chunk, length)
+                val finalized = activeRecognizer.acceptWaveForm(chunk, length)
+                val hypothesis = if (finalized) activeRecognizer.resultText() else ""
+                if (hypothesis.isNotBlank()) text = merge(text, hypothesis)
+                if (finalized && hypothesis.isNotBlank() && now >= minUntil) lastEndpointAt = now
+                partial = activeRecognizer.partialText()
+                // En toma larga se muestra lo acumulado para no perder frases
+                // anteriores tras una pausa.
+                val live = if (mode == RecordingMode.LongForm) merge(text, partial) else partial
+                emit(SpeechCaptureUpdate(rmsDb = rmsDb, partialText = live))
+            }
+
             while (!readFailed && !graceDone && nanoTime() < deadline) {
                 currentCoroutineContext().ensureActive()
                 if (shouldStop()) {
@@ -112,56 +219,35 @@ internal class SpeechCapture(
                 }
                 val now = nanoTime()
                 val endpointAt = lastEndpointAt
-                if (endpointAt != null && now - endpointAt >= endpointGraceNanos) {
+                if (endpointAt != null && now - endpointAt >= effectiveGrace) {
                     graceDone = true
                 } else {
                     val read = source.read(buffer)
                     if (read < 0) {
                         readFailed = true
                     } else if (read > 0) {
-                        rmsDb = rmsDbOf(buffer, read)
-                        val finalized = activeRecognizer.acceptWaveForm(buffer, read)
-                        val hypothesis = if (finalized) activeRecognizer.resultText() else ""
-                        if (hypothesis.isNotBlank()) {
-                            text = merge(text, hypothesis)
-                        }
-                        if (finalized && hypothesis.isNotBlank() && now >= minUntil) {
-                            lastEndpointAt = now
-                        }
-                        partial = activeRecognizer.partialText()
-                        emit(SpeechCaptureUpdate(rmsDb = rmsDb, partialText = partial))
+                        preRoll.offer(buffer, read) { chunk, length -> process(chunk, length, now) }
                     }
                 }
             }
             if (stopRequested) {
-                // Parada manual: se drena el búfer (~300 ms) y se refresca el
-                // parcial antes de pedir el finalResult.
-                drainPendingAudio(source, activeRecognizer, buffer)
-                partial = activeRecognizer.partialText()
+                // Parada manual: se drena el búfer antes del finalResult para
+                // no amputar la última sílaba.
+                val until = nanoTime() + FINAL_DRAIN_NANOS
+                while (nanoTime() < until) {
+                    val drainNow = nanoTime()
+                    val read = source.read(buffer)
+                    if (read <= 0) break
+                    preRoll.offer(buffer, read) { chunk, length -> process(chunk, length, drainNow) }
+                }
             }
+            preRoll.drain { chunk, length -> process(chunk, length, nanoTime()) }
             text = merge(text, partial.ifBlank { activeRecognizer.finalText() })
             emit(SpeechCaptureUpdate(rmsDb = rmsDb, partialText = partial, finalText = text))
             return text
         } finally {
             runCatching { source.release() }
             runCatching { recognizer?.close() }
-        }
-    }
-
-    /**
-     * Sigue alimentando al recognizer con lo que quede en el búfer durante
-     * [FINAL_DRAIN_NANOS]; así la última sílaba entra antes del `finalResult`.
-     */
-    private fun drainPendingAudio(
-        source: PcmSource,
-        recognizer: StreamRecognizer,
-        buffer: ByteArray,
-    ) {
-        val until = nanoTime() + FINAL_DRAIN_NANOS
-        while (nanoTime() < until) {
-            val read = source.read(buffer)
-            if (read <= 0) break
-            recognizer.acceptWaveForm(buffer, read)
         }
     }
 
@@ -206,8 +292,11 @@ internal class SpeechCapture(
         /** Lectura de 1600 bytes ≈ 50 ms a 16 kHz mono 16-bit. */
         const val STREAM_CHUNK_BYTES = 1600
 
-        /** Tope absoluto de captura: 10 s (2.0.1; antes eran 6 s). */
+        /** Tope absoluto de captura de frase: 10 s. */
         const val DEFAULT_MAX_CAPTURE_NANOS = 10_000_000_000L
+
+        /** Tope de seguridad de la toma larga: 3 minutos (ADR-070). */
+        const val LONG_FORM_MAX_CAPTURE_NANOS = 180_000_000_000L
 
         /** Un endpoint con texto antes de esto es prematuro y no corta. */
         const val DEFAULT_MIN_CAPTURE_NANOS = 1_500_000_000L
@@ -216,7 +305,10 @@ internal class SpeechCapture(
         const val DEFAULT_ENDPOINT_GRACE_NANOS = 1_200_000_000L
 
         /** Drenado del búfer tras una parada manual antes del finalResult. */
-        const val FINAL_DRAIN_NANOS = 300_000_000L
+        const val FINAL_DRAIN_NANOS = 350_000_000L
+
+        /** Pre-captura circular: 8 chunks de 50 ms = 400 ms de ataque inicial. */
+        const val PRE_ROLL_CHUNKS = 8
         private const val DBFS_FACTOR = 20.0
         private const val PCM_FULL_SCALE = 32768.0
     }

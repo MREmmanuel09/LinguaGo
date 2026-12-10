@@ -29,6 +29,9 @@ interface TtsEngine {
         language: Language,
         speed: Float = 1.0f,
     )
+
+    /** Corta la reproducción en curso (antes de abrir el micrófono, ADR-070). */
+    fun stop() {}
 }
 
 /**
@@ -66,6 +69,7 @@ interface SttEngine {
     fun observeTranscription(
         language: Language,
         hints: List<String> = emptyList(),
+        mode: RecordingMode = RecordingMode.ShortPhrase,
     ): Flow<SpeechCaptureUpdate>
 
     /**
