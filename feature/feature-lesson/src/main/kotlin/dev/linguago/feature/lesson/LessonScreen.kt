@@ -1608,7 +1608,8 @@ private fun TokenBoard(
     }
 }
 
-private fun LessonUiState.translationsFor(token: String): List<String>? = LessonGlossary.lookup(glossary, token)
+private fun LessonUiState.translationsFor(token: String): List<String> =
+    LessonGlossary.lookup(glossary, token) ?: listOf("Sin traducción en el glosario")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

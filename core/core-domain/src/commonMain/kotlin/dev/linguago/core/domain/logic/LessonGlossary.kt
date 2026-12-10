@@ -1,5 +1,6 @@
 package dev.linguago.core.domain.logic
 
+import dev.linguago.core.domain.model.Course
 import dev.linguago.core.domain.model.Lesson
 
 /**
@@ -67,6 +68,29 @@ public object LessonGlossary {
     }
 
     /**
+     * Glosario de todo el curso: fusiona el de cada lección para que una
+     * palabra curada en otra tanda también responda en la lección actual
+     * (ADR-040). No inventa traducciones: solo reutiliza contenido existente.
+     */
+    public fun fromCourse(course: Course): Map<String, List<String>> {
+        val merged = LinkedHashMap<String, MutableList<String>>()
+        course.levels
+            .flatMap { level -> level.units }
+            .flatMap { unit -> unit.lessons }
+            .forEach { lesson ->
+                fromLesson(lesson).forEach { (key, values) ->
+                    val existing = merged.getOrPut(key) { mutableListOf() }
+                    values.forEach { value ->
+                        if (existing.none { current -> current.equals(value, ignoreCase = true) }) {
+                            existing += value
+                        }
+                    }
+                }
+            }
+        return merged.mapValues { (_, values) -> values.toList() }
+    }
+
+    /**
      * Busca las traducciones de [word]: coincidencia exacta normalizada y, si
      * no hay, un fallback de singular y de inflexión verbal simple
      * (houses → house, started → start, working → work).
@@ -100,6 +124,15 @@ public object LessonGlossary {
                 if (stem.length > 1 && stem.last() == stem[stem.length - 2]) {
                     add(stem.dropLast(1))
                 }
+            }
+            if (key.endsWith("ly") && key.length > 2) add(key.dropLast(2))
+            if (key.endsWith("er") && key.length > 2) {
+                add(key.dropLast(2))
+                add(key.dropLast(1))
+            }
+            if (key.endsWith("est") && key.length > 3) {
+                add(key.dropLast(3))
+                add(key.dropLast(2))
             }
         }
 

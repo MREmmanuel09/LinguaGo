@@ -1,13 +1,20 @@
 package dev.linguago.core.domain.logic
 
+import dev.linguago.core.domain.model.Course
+import dev.linguago.core.domain.model.CourseId
 import dev.linguago.core.domain.model.Exercise
 import dev.linguago.core.domain.model.ExerciseId
 import dev.linguago.core.domain.model.GlossaryEntry
+import dev.linguago.core.domain.model.Language
 import dev.linguago.core.domain.model.Lesson
 import dev.linguago.core.domain.model.LessonId
+import dev.linguago.core.domain.model.Level
+import dev.linguago.core.domain.model.LevelId
 import dev.linguago.core.domain.model.MicroLesson
 import dev.linguago.core.domain.model.MicroLessonExample
 import dev.linguago.core.domain.model.MicroLessonSection
+import dev.linguago.core.domain.model.Unit
+import dev.linguago.core.domain.model.UnitId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -87,6 +94,44 @@ public class LessonGlossaryTest {
         assertEquals(listOf("trabajar"), LessonGlossary.lookup(glossary, "working"))
         assertEquals(listOf("aprobar"), LessonGlossary.lookup(glossary, "approved"))
         assertEquals(listOf("correr"), LessonGlossary.lookup(glossary, "running"))
+    }
+
+    @Test
+    public fun `el glosario del curso cubre palabras curadas en otras lecciones`() {
+        val first =
+            Lesson(
+                id = LessonId("ls-1"),
+                title = "Primera",
+                exercises = emptyList(),
+                glossary = listOf(GlossaryEntry(term = "bank", translations = listOf("banco"))),
+            )
+        val second =
+            Lesson(
+                id = LessonId("ls-2"),
+                title = "Segunda",
+                exercises = emptyList(),
+                glossary = listOf(GlossaryEntry(term = "weekend", translations = listOf("fin de semana"))),
+            )
+        val course =
+            Course(
+                id = CourseId("es-en"),
+                fromLanguage = Language.SPANISH,
+                toLanguage = Language.ENGLISH,
+                levels =
+                    listOf(
+                        Level(
+                            id = LevelId("a1"),
+                            name = "A1",
+                            units = listOf(Unit(id = UnitId("u1"), title = "Unidad", lessons = listOf(first, second))),
+                        ),
+                    ),
+            )
+
+        val glossary = LessonGlossary.fromCourse(course)
+
+        assertEquals(listOf("banco"), LessonGlossary.lookup(glossary, "bank"))
+        assertEquals(listOf("fin de semana"), LessonGlossary.lookup(glossary, "weekends"))
+        assertEquals(listOf("bank"), glossary["banco"])
     }
 
     @Test

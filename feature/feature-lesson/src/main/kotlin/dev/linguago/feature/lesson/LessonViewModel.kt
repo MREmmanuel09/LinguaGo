@@ -959,7 +959,7 @@ class LessonViewModel
                     exercises = exercises,
                     index = restoredIndex,
                     earnedXp = restoredXp,
-                    glossary = LessonGlossary.fromLesson(session.lesson),
+                    glossary = LessonGlossary.fromCourse(session.course),
                     totalExercises = allExercises.size,
                     correctCount = restoredCorrect,
                     incorrectCount = restoredIncorrect,

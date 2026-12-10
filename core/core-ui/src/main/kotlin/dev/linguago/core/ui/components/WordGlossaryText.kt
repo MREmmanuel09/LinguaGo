@@ -30,9 +30,10 @@ import dev.linguago.core.domain.logic.LessonGlossary
 
 /**
  * Texto con glosario por palabra (ADR-040): mantener pulsada una palabra
- * muestra una burbuja con una o varias traducciones. Para TalkBack expone la
- * acción "Ver traducciones", que abre la lista de palabras traducibles del
- * texto. Las palabras sin entrada en el glosario no muestran burbuja.
+ * muestra una burbuja con una o varias traducciones y, si no hay entrada,
+ * un aviso explícito de que no está en el glosario (la interacción responde
+ * siempre). Para TalkBack expone la acción "Ver traducciones", que abre la
+ * lista de palabras traducibles del texto.
  */
 @Composable
 public fun WordGlossaryText(
@@ -66,17 +67,15 @@ public fun WordGlossaryText(
                                 val match =
                                     phraseMatch(spans, index, glossary)
                                         ?: singleWordMatch(spans[index].text, glossary)
-                                if (match != null) {
-                                    val box = result.getBoundingBox(offset)
-                                    tooltip =
-                                        WordTooltipState(
-                                            term = match.first,
-                                            translations = match.second,
-                                            x = box.left.toInt(),
-                                            y = box.top.toInt(),
-                                            width = box.width.toInt(),
-                                        )
-                                }
+                                val box = result.getBoundingBox(offset)
+                                tooltip =
+                                    WordTooltipState(
+                                        term = match.first,
+                                        translations = match.second,
+                                        x = box.left.toInt(),
+                                        y = box.top.toInt(),
+                                        width = box.width.toInt(),
+                                    )
                             },
                         )
                     }.semantics {
@@ -177,7 +176,10 @@ private fun phraseMatch(
 private fun singleWordMatch(
     word: String,
     glossary: Map<String, List<String>>,
-): Pair<String, List<String>>? = LessonGlossary.lookup(glossary, word)?.let { translations -> word to translations }
+): Pair<String, List<String>> = word to (LessonGlossary.lookup(glossary, word) ?: listOf(NO_TRANSLATION))
+
+/** Aviso cuando la palabra no está en el glosario curado. */
+private const val NO_TRANSLATION = "Sin traducción en el glosario"
 
 /** Palabras y modismos del texto que tienen traducción, en orden de aparición. */
 private fun glossaryEntriesIn(
