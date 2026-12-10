@@ -49,6 +49,12 @@ interface SttEngine {
     suspend fun warmUp(language: Language)
 
     /**
+     * Pide cerrar la captura en curso conservando el audio pendiente; `true`
+     * si la implementación lo atenderá (así el llamador no cancela el job).
+     */
+    fun requestStop(): Boolean = false
+
+    /**
      * Captura en vivo (ADR-020): emite energía RMS cada ~50 ms y los
      * parciales de Vosk; la última emisión trae el texto final. El flujo
      * cierra micrófono y recognizer al completarse o cancelarse.

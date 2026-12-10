@@ -73,6 +73,10 @@ data class ExerciseFeedback(
     val dictationCorrections: List<WordCorrection> = emptyList(),
     /** Primer fallo de voz: no penaliza y la UI ofrece reintentar. */
     val voiceSecondChance: Boolean = false,
+    /** Palabras que el STT no reconoció en una repetición aprobada. */
+    val pronunciationTip: List<String> = emptyList(),
+    /** Aprobado parcial de producción oral: mensaje ámbar positivo. */
+    val softSuccess: String? = null,
 )
 
 /**
@@ -369,7 +373,7 @@ class LessonViewModel
                         matchedKeyIdeas = breakdown?.coveredClusters ?: 0,
                         totalKeyIdeas = breakdown?.totalClusters ?: 0,
                         detectedWords = breakdown?.tokenCount ?: 0,
-                        minExpectedWords = exercise.minTokens,
+                        minExpectedWords = FreeSpeakingRules.minExpectedWords(exercise.modelAnswer),
                         selfAssessment = state.freeSpeaking.selfAssessment,
                         maxLevel = MAX_SELF_ASSESSMENT_LEVEL,
                     )
@@ -412,7 +416,41 @@ class LessonViewModel
                     durationMillis = state.freeSpeaking.durationMillis,
                     selfAssessmentScore = score,
                 )
-            publishFreeSpeakingBreakdown(exercise, response)
+            val breakdown = publishFreeSpeakingBreakdown(exercise, response)
+            // Aprobación calibrada: mínimo de palabras realista (45 % de la
+            // respuesta modelo, 6..10), ≥ 1 idea clave y autoevaluación ≥ 1.5.
+            val selfScore = FreeSpeakingRules.selfAssessmentScore(state.freeSpeaking.selfAssessment.values)
+            val minWords = FreeSpeakingRules.minExpectedWords(exercise.modelAnswer)
+            val approved =
+                FreeSpeakingRules.isApproved(
+                    detectedWords = breakdown.tokenCount,
+                    matchedKeyIdeas = breakdown.coveredClusters,
+                    selfAssessmentScore = selfScore,
+                    minExpectedWords = minWords,
+                )
+            val justifiedFailure =
+                FreeSpeakingRules.isJustifiedFailure(
+                    detectedWords = breakdown.tokenCount,
+                    matchedKeyIdeas = breakdown.coveredClusters,
+                    selfAssessmentScore = selfScore,
+                )
+            val softSuccess =
+                if (approved &&
+                    FreeSpeakingRules.isPartialApproval(
+                        matchedKeyIdeas = breakdown.coveredClusters,
+                        totalKeyIdeas = breakdown.totalClusters,
+                        selfAssessmentScore = selfScore,
+                    )
+                ) {
+                    val missingIdeas = (breakdown.totalClusters - breakdown.coveredClusters).coerceAtLeast(0)
+                    if (missingIdeas > 0) {
+                        "¡Buen trabajo! Para subir de nivel intenta incluir también las $missingIdeas ideas clave que faltaron."
+                    } else {
+                        "¡Buen trabajo! Para subir de nivel marca «Sí» en más criterios de autoevaluación."
+                    }
+                } else {
+                    null
+                }
             submitAnswer(
                 ExerciseAnswer.FreeSpoken(
                     transcript = transcript,
@@ -420,6 +458,14 @@ class LessonViewModel
                     selfAssessmentScore = score,
                 ),
                 session?.lesson?.grammarPoints.orEmpty(),
+                consumeHeart = !approved,
+                correctOverride =
+                    when {
+                        approved -> true
+                        justifiedFailure -> false
+                        else -> null
+                    },
+                softSuccessMessage = softSuccess,
             )
         }
 
@@ -471,7 +517,7 @@ class LessonViewModel
         private fun publishFreeSpeakingBreakdown(
             exercise: Exercise.FreeSpeakingPrompt,
             response: SpokenFreeResponse,
-        ) {
+        ): FreeSpeakingFeedback {
             val breakdown = evaluateFreeSpeaking(exercise, response)
             _uiState.update {
                 it.copy(
@@ -482,6 +528,7 @@ class LessonViewModel
                         ),
                 )
             }
+            return breakdown
         }
 
         private fun evaluateFreeSpeaking(
@@ -524,11 +571,17 @@ class LessonViewModel
                 }
         }
 
-        /** Detiene la escucha de SpeakRepeat y permite grabar de nuevo. */
+        /**
+         * Detiene la escucha de SpeakRepeat conservando el audio pendiente: si
+         * el motor atiende la parada ordenada, deja que cierre con su
+         * `finalResult` y se califique; si no, cancela la captura.
+         */
         fun stopSpoken() {
-            speechJob?.cancel()
-            speechJob = null
-            _uiState.update { it.copy(listening = false) }
+            if (!sttEngine.requestStop()) {
+                speechJob?.cancel()
+                speechJob = null
+                _uiState.update { it.copy(listening = false) }
+            }
         }
 
         /**
@@ -1093,6 +1146,8 @@ class LessonViewModel
             consumeHeart: Boolean = true,
             allowRetry: Boolean = true,
             skipped: Boolean = false,
+            correctOverride: Boolean? = null,
+            softSuccessMessage: String? = null,
         ) {
             val state = _uiState.value
             if (state.feedback != null || state.answerLocked || state.submitting) return
@@ -1110,6 +1165,17 @@ class LessonViewModel
             val dictationApproved =
                 dictation is DictationEvaluation.Exact ||
                     dictation is DictationEvaluation.AcceptedWithTypoWarning
+            // «Escucha y repite»: 90 %+ acierto, 75-89 % aprobado con consejo de
+            // pronunciación; por debajo, segunda oportunidad y luego fallo.
+            val voiceRepeat =
+                if (exercise is Exercise.SpeakRepeat && answer is ExerciseAnswer.SpokenText) {
+                    VoiceRepeatRules.evaluate(answer.transcript, exercise.targetPhrase)
+                } else {
+                    null
+                }
+            val voiceApproved =
+                voiceRepeat is VoiceRepeatEvaluation.Exact ||
+                    voiceRepeat is VoiceRepeatEvaluation.AcceptedWithPronunciationTip
             // Segunda oportunidad gratuita en voz: el primer fallo de SpeakRepeat
             // no cuesta corazón; se avisa y la UI ofrece reintentar.
             val firstVoiceAttempt =
@@ -1121,6 +1187,7 @@ class LessonViewModel
             val shouldConsumeHeart =
                 !correction &&
                     !dictationApproved &&
+                    !voiceApproved &&
                     !firstVoiceAttempt &&
                     RetryPolicy.shouldRequestHeartConsumption(consumeHeart, state.heartConsumedForExercise)
             _uiState.update { it.copy(submitting = true, answerLocked = true) }
@@ -1129,9 +1196,10 @@ class LessonViewModel
                     is Result.Success -> {
                         val outcome = result.value
                         val grading = outcome.grading
-                        // El dictado aprobado por tolerancia manda sobre el
-                        // veredicto binario del grader.
-                        val isCorrect = grading.isCorrect || dictationApproved
+                        // Las tolerancias (dictado, voz) y el override de
+                        // producción oral mandan sobre el veredicto binario.
+                        val isCorrect =
+                            correctOverride ?: (grading.isCorrect || dictationApproved || voiceApproved)
                         val voiceSecondChance = firstVoiceAttempt && !grading.isCorrect
                         val correctedNow = correction && isCorrect && correctedMistakes.add(exercise.id.value)
                         // En la segunda oportunidad el ejercicio no queda
@@ -1205,9 +1273,18 @@ class LessonViewModel
                                                 exercise.answerKey()
                                             },
                                         retryAvailable = canRetry,
-                                        nearMiss = (grading.nearMiss || voiceSecondChance) && !dictationApproved,
+                                        nearMiss =
+                                            (grading.nearMiss || voiceSecondChance) &&
+                                                !dictationApproved &&
+                                                !voiceApproved,
                                         skipped = skipped,
                                         voiceSecondChance = voiceSecondChance,
+                                        pronunciationTip =
+                                            (voiceRepeat as? VoiceRepeatEvaluation.AcceptedWithPronunciationTip)
+                                                ?.tip
+                                                ?.missingWords
+                                                .orEmpty(),
+                                        softSuccess = softSuccessMessage,
                                         dictationCorrections =
                                             (dictation as? DictationEvaluation.AcceptedWithTypoWarning)
                                                 ?.corrections
@@ -1216,7 +1293,16 @@ class LessonViewModel
                                 earnedXp = LessonScoring.awardXp(current.earnedXp, awardXp),
                                 xpAwardedForExercise =
                                     current.xpAwardedForExercise || (isCorrect && !skipped),
-                                hearts = outcome.hearts?.hearts ?: current.hearts,
+                                // La remediación no toca corazones (ni cobros ni
+                                // incrementos fantasma por regeneración).
+                                hearts = if (correction) current.hearts else outcome.hearts?.hearts ?: current.hearts,
+                                exercises =
+                                    if (correction && !isCorrect && !voiceSecondChance) {
+                                        // Vuelve al final de la cola hasta resolverse.
+                                        current.exercises + exercise
+                                    } else {
+                                        current.exercises
+                                    },
                                 combo = effects.nextCombo,
                                 correctCount = current.correctCount + effects.correctDelta,
                                 incorrectCount = current.incorrectCount + effects.incorrectDelta,

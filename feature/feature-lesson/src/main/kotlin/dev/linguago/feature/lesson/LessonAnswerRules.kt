@@ -6,6 +6,187 @@ public data class WordCorrection(
     public val expected: String,
 )
 
+/** Palabras esperadas que el STT no reconoció en una repetición oral. */
+public data class PronunciationTip(
+    public val missingWords: List<String>,
+)
+
+/** Resultado de «Escucha y repite» en tres niveles de tolerancia. */
+public sealed interface VoiceRepeatEvaluation {
+    /** Coincidencia alta (≥ 90 %): acierto pleno. */
+    public data object Exact : VoiceRepeatEvaluation
+
+    /** Aprobado con aviso (75–89 %): sin coste, con consejo de pronunciación. */
+    public data class AcceptedWithPronunciationTip(
+        public val tip: PronunciationTip,
+    ) : VoiceRepeatEvaluation
+
+    /** Por debajo del 75 %: segunda oportunidad y después fallo. */
+    public data object Incorrect : VoiceRepeatEvaluation
+}
+
+/**
+ * Tolerancia fonética de Vosk en «Escucha y repite»: expande contracciones,
+ * empareja palabras idénticas o con Levenshtein ≤ 1 cuando la esperada tiene
+ * ≥ 5 letras, y aprueba desde el 75 % de coincidencia sin castigar.
+ */
+public object VoiceRepeatRules {
+    /** A partir de aquí la repetición es un acierto pleno. */
+    public const val EXACT_RATIO: Float = 0.9f
+
+    /** A partir de aquí se aprueba con aviso de pronunciación. */
+    public const val ACCEPT_RATIO: Float = 0.75f
+
+    public fun evaluate(
+        recognized: String,
+        target: String,
+    ): VoiceRepeatEvaluation {
+        val expected = words(target)
+        if (expected.isEmpty()) return VoiceRepeatEvaluation.Incorrect
+        val (matched, missing) = compare(expected, words(recognized))
+        val ratio = matched.toFloat() / expected.size
+        return when {
+            ratio >= EXACT_RATIO -> VoiceRepeatEvaluation.Exact
+            ratio >= ACCEPT_RATIO -> VoiceRepeatEvaluation.AcceptedWithPronunciationTip(PronunciationTip(missing))
+            else -> VoiceRepeatEvaluation.Incorrect
+        }
+    }
+
+    /** Fracción de palabras esperadas reconocidas (0..1), con la misma tolerancia. */
+    public fun similarity(
+        recognized: String,
+        target: String,
+    ): Float {
+        val expected = words(target)
+        if (expected.isEmpty()) return 0f
+        return compare(expected, words(recognized)).first.toFloat() / expected.size
+    }
+
+    private fun words(text: String): List<String> =
+        DictationRules
+            .normalize(text)
+            .split(' ')
+            .flatMap { token -> CONTRACTIONS[token]?.split(' ') ?: listOf(token) }
+            .filter { token -> token.isNotEmpty() }
+
+    /** Empareja cada palabra esperada con una reconocida libre y devuelve faltantes. */
+    private fun compare(
+        expected: List<String>,
+        heard: List<String>,
+    ): Pair<Int, List<String>> {
+        val used = BooleanArray(heard.size)
+        val missing = mutableListOf<String>()
+        expected.forEach { word ->
+            val index = heard.indices.firstOrNull { index -> !used[index] && matches(word, heard[index]) }
+            if (index != null) used[index] = true else missing += word
+        }
+        return (expected.size - missing.size) to missing
+    }
+
+    private fun matches(
+        expected: String,
+        heard: String,
+    ): Boolean =
+        expected == heard ||
+            (expected.length >= PHONETIC_MIN_LENGTH && DictationRules.levenshtein(expected, heard) <= 1)
+
+    private const val PHONETIC_MIN_LENGTH = 5
+
+    /** Contracciones usuales expandidas en ambos lados antes de comparar. */
+    private val CONTRACTIONS =
+        mapOf(
+            "i'm" to "i am",
+            "you're" to "you are",
+            "we're" to "we are",
+            "they're" to "they are",
+            "he's" to "he is",
+            "she's" to "she is",
+            "it's" to "it is",
+            "that's" to "that is",
+            "what's" to "what is",
+            "there's" to "there is",
+            "let's" to "let us",
+            "don't" to "do not",
+            "doesn't" to "does not",
+            "didn't" to "did not",
+            "isn't" to "is not",
+            "aren't" to "are not",
+            "wasn't" to "was not",
+            "weren't" to "were not",
+            "haven't" to "have not",
+            "hasn't" to "has not",
+            "hadn't" to "had not",
+            "won't" to "will not",
+            "can't" to "can not",
+            "couldn't" to "could not",
+            "shouldn't" to "should not",
+            "wouldn't" to "would not",
+            "i've" to "i have",
+            "you've" to "you have",
+            "we've" to "we have",
+            "they've" to "they have",
+            "i'll" to "i will",
+            "you'll" to "you will",
+            "we'll" to "we will",
+            "they'll" to "they will",
+            "i'd" to "i would",
+            "you'd" to "you would",
+            "we'd" to "we would",
+            "they'd" to "they would",
+        )
+}
+
+/**
+ * Reglas de aprobación de la producción oral libre (F2.5): mínimo de palabras
+ * realista según la respuesta modelo y aprobación con métricas + autoevaluación.
+ */
+public object FreeSpeakingRules {
+    /** Autoevaluación mínima (1 Sí + 1 Casi, o 2 Sí) para aprobar. */
+    public const val MIN_SELF_ASSESSMENT: Float = 1.5f
+
+    /** Palabras mínimas: 45 % de la respuesta modelo, entre 6 y 10. */
+    public fun minExpectedWords(modelAnswer: String): Int {
+        val modelWords = modelAnswer.split(WHITESPACE).count { word -> word.isNotBlank() }
+        return minOf(10, (modelWords * MODEL_RATIO).toInt().coerceAtLeast(6))
+    }
+
+    /** Puntuación 0..N de la autoevaluación (0 = aún no, 1 = casi, 2 = sí). */
+    public fun selfAssessmentScore(levels: Collection<Int>): Float = levels.sumOf { level -> level.coerceIn(0, 2) }.toFloat() / MAX_LEVEL
+
+    /** Aprueba con palabras mínimas, ≥ 1 idea clave y autoevaluación ≥ 1.5. */
+    public fun isApproved(
+        detectedWords: Int,
+        matchedKeyIdeas: Int,
+        selfAssessmentScore: Float,
+        minExpectedWords: Int,
+    ): Boolean =
+        detectedWords >= minExpectedWords &&
+            matchedKeyIdeas >= 1 &&
+            selfAssessmentScore >= MIN_SELF_ASSESSMENT
+
+    /** Aprobado parcial (ámbar): aún se puede subir de nivel. */
+    public fun isPartialApproval(
+        matchedKeyIdeas: Int,
+        totalKeyIdeas: Int,
+        selfAssessmentScore: Float,
+    ): Boolean = selfAssessmentScore < 2f || matchedKeyIdeas < totalKeyIdeas
+
+    /** El fallo solo se justifica con respuesta vacía, sin ideas o autoevaluación baja. */
+    public fun isJustifiedFailure(
+        detectedWords: Int,
+        matchedKeyIdeas: Int,
+        selfAssessmentScore: Float,
+    ): Boolean =
+        detectedWords < MIN_WORDS_TO_GRADE ||
+            matchedKeyIdeas == 0 ||
+            selfAssessmentScore < MIN_SELF_ASSESSMENT
+
+    private const val MODEL_RATIO = 0.45f
+    private const val MAX_LEVEL = 2f
+    private const val MIN_WORDS_TO_GRADE = 5
+    private val WHITESPACE = Regex("\\s+")
+}
+
 /**
  * Resultado de un dictado escrito en tres niveles: acierto pleno, aprobado
  * con erratas de dedo (sin coste) o fallo real.

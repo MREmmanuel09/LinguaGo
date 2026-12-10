@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -852,7 +853,7 @@ private fun Renderer(
                 onStart = onFreeSpeakStart,
                 onRestartRecording = onFreeSpeakRestart,
                 onStop = onFreeSpeakStop,
-                minExpectedWords = exercise.minTokens,
+                minExpectedWords = FreeSpeakingRules.minExpectedWords(exercise.modelAnswer),
                 onRate = onFreeSpeakRate,
                 onPlayModel = onPlayModelAnswer,
                 onSkip = onFreeSpeakSkip,
@@ -977,6 +978,26 @@ private fun FeedbackPanel(
         )
         return
     }
+    if (feedback.pronunciationTip.isNotEmpty()) {
+        PronunciationTipPanel(
+            missingWords = feedback.pronunciationTip,
+            onContinue = onAdvance,
+        )
+        return
+    }
+    if (feedback.softSuccess != null) {
+        AmberFeedbackPanel(
+            title = "¡Buen trabajo!",
+            onContinue = onAdvance,
+        ) {
+            Text(
+                text = feedback.softSuccess,
+                style = MaterialTheme.typography.bodyLarge,
+                color = linguaExtendedColors().warningInk,
+            )
+        }
+        return
+    }
     FeedbackSheet(
         isCorrect = feedback.isCorrect,
         message = if (feedback.isCorrect) "¡Correcto!" else "Revisa la respuesta",
@@ -996,14 +1017,16 @@ private fun FeedbackPanel(
 private const val HAPTIC_ERROR_GAP_MILLIS = 90L
 
 /**
- * Dictado aprobado con erratas: estado de advertencia ámbar. No penaliza
- * corazones ni racha; cada corrección muestra la forma esperada en negrita.
+ * Panel ámbar de advertencia (ADR-067/ADR-068): superficie y acento de aviso,
+ * contenido libre y una única acción «Continuar». Es el patrón compartido del
+ * dictado con erratas, la pronunciación mejorable y la aprobación parcial.
  */
 @Composable
-private fun DictationWarningPanel(
-    corrections: List<WordCorrection>,
+private fun AmberFeedbackPanel(
+    title: String,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val extended = linguaExtendedColors()
     val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -1026,31 +1049,79 @@ private fun DictationWarningPanel(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "¡Bien! Revisa la ortografía:",
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = extended.warningInk,
             )
-            corrections.forEach { correction ->
-                Text(
-                    text =
-                        buildAnnotatedString {
-                            append(correction.typed)
-                            append(" → ")
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                                append(correction.expected)
-                            }
-                        },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = extended.warningInk,
-                )
-            }
+            content()
             PrimaryButton3D(
                 text = "Continuar",
                 onClick = onContinue,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+/**
+ * Dictado aprobado con erratas: estado de advertencia ámbar. No penaliza
+ * corazones ni racha; cada corrección muestra la forma esperada en negrita.
+ */
+@Composable
+private fun DictationWarningPanel(
+    corrections: List<WordCorrection>,
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = linguaExtendedColors()
+    AmberFeedbackPanel(
+        title = "¡Bien! Revisa la ortografía:",
+        onContinue = onContinue,
+        modifier = modifier,
+    ) {
+        corrections.forEach { correction ->
+            Text(
+                text =
+                    buildAnnotatedString {
+                        append(correction.typed)
+                        append(" → ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                            append(correction.expected)
+                        }
+                    },
+                style = MaterialTheme.typography.bodyLarge,
+                color = extended.warningInk,
+            )
+        }
+    }
+}
+
+/** Repetición aprobada con palabras que el STT no reconoció: consejo suave. */
+@Composable
+private fun PronunciationTipPanel(
+    missingWords: List<String>,
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = linguaExtendedColors()
+    AmberFeedbackPanel(
+        title = "¡Bien! Casi perfecto",
+        onContinue = onContinue,
+        modifier = modifier,
+    ) {
+        Text(
+            text =
+                buildAnnotatedString {
+                    append("Repasa la pronunciación de: ")
+                    missingWords.forEachIndexed { index, word ->
+                        if (index > 0) append(", ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("«$word»") }
+                    }
+                },
+            style = MaterialTheme.typography.bodyLarge,
+            color = extended.warningInk,
+        )
     }
 }
 

@@ -182,4 +182,98 @@ class LessonAnswerRulesTest {
             DictationRules.evaluate("let's maat outside cinema at seven", expected),
         )
     }
+
+    // --- Escucha y repite (SpeakRepeat): tolerancia fonética ---
+
+    @Test
+    fun `siete de ocho palabras aprueba con aviso de pronunciacion`() {
+        val result =
+            VoiceRepeatRules.evaluate(
+                recognized = "the series that you recommended is really",
+                target = "the series that you recommended is really gripping",
+            )
+
+        assertTrue(result is VoiceRepeatEvaluation.AcceptedWithPronunciationTip)
+        assertEquals(
+            listOf("gripping"),
+            (result as VoiceRepeatEvaluation.AcceptedWithPronunciationTip).tip.missingWords,
+        )
+    }
+
+    @Test
+    fun `una coincidencia alta es Exact`() {
+        assertEquals(
+            VoiceRepeatEvaluation.Exact,
+            VoiceRepeatRules.evaluate("we are meeting at seven", "we're meeting at seven"),
+        )
+    }
+
+    @Test
+    fun `menos del setenta y cinco por ciento no aprueba`() {
+        assertEquals(
+            VoiceRepeatEvaluation.Incorrect,
+            VoiceRepeatRules.evaluate("hello", "the cat is on the table"),
+        )
+    }
+
+    @Test
+    fun `tolera una edicion en palabras largas pero no en cortas`() {
+        // "recomended" vs "recommended": 1 edición en 11 letras.
+        assertEquals(
+            VoiceRepeatEvaluation.Exact,
+            VoiceRepeatRules.evaluate(
+                "the series that you recomended is gripping",
+                "the series that you recommended is gripping",
+            ),
+        )
+        // "sit" (3 letras) no se tolera como "sat", aunque la frase apruebe.
+        val result = VoiceRepeatRules.evaluate("we sat at home", "we sit at home")
+        assertTrue(result is VoiceRepeatEvaluation.AcceptedWithPronunciationTip)
+        assertEquals(
+            listOf("sit"),
+            (result as VoiceRepeatEvaluation.AcceptedWithPronunciationTip).tip.missingWords,
+        )
+    }
+
+    // --- Producción oral libre: aprobación calibrada ---
+
+    @Test
+    fun `doce palabras con dos ideas y uno si mas un casi aprueban`() {
+        val modelAnswer = "I've seen a series about a family that moves to a small town and the plot is really gripping"
+        val minWords = FreeSpeakingRules.minExpectedWords(modelAnswer)
+        val selfScore = FreeSpeakingRules.selfAssessmentScore(listOf(2, 1))
+
+        assertTrue(minWords <= 12)
+        assertEquals(1.5f, selfScore, 0f)
+        assertTrue(
+            FreeSpeakingRules.isApproved(
+                detectedWords = 12,
+                matchedKeyIdeas = 2,
+                selfAssessmentScore = selfScore,
+                minExpectedWords = minWords,
+            ),
+        )
+    }
+
+    @Test
+    fun `el minimo de palabras es realista y acotado entre seis y diez`() {
+        assertEquals(6, FreeSpeakingRules.minExpectedWords("Very short answer"))
+        assertEquals(
+            10,
+            FreeSpeakingRules.minExpectedWords(
+                "This model answer is deliberately long enough to push the ratio over the ten word cap " +
+                    "because it keeps adding more and more words to the sentence without any real need at all",
+            ),
+        )
+    }
+
+    @Test
+    fun `con cero ideas clave o autoevaluacion baja no se aprueba`() {
+        assertFalse(FreeSpeakingRules.isApproved(12, 0, 2f, 8))
+        assertFalse(FreeSpeakingRules.isApproved(12, 2, 1f, 8))
+        assertFalse(FreeSpeakingRules.isApproved(6, 2, 2f, 8))
+        assertTrue(FreeSpeakingRules.isJustifiedFailure(detectedWords = 4, matchedKeyIdeas = 2, selfAssessmentScore = 2f))
+        assertTrue(FreeSpeakingRules.isJustifiedFailure(detectedWords = 12, matchedKeyIdeas = 0, selfAssessmentScore = 2f))
+        assertTrue(FreeSpeakingRules.isJustifiedFailure(detectedWords = 12, matchedKeyIdeas = 2, selfAssessmentScore = 1f))
+    }
 }

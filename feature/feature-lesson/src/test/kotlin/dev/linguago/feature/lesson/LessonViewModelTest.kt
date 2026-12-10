@@ -174,7 +174,7 @@ class LessonViewModelTest {
 
     @Test
     fun `una leccion por debajo del setenta por ciento no se completa`() {
-        val hearts = FakeHearts(initial = 5)
+        val hearts = FakeHearts(initial = 10)
         val stt = FakeSttEngine()
         val complete = CompleteLessonFake()
         val viewModel =
@@ -185,23 +185,24 @@ class LessonViewModelTest {
                 complete = complete,
             )
 
-        // e1 falla los dos intentos.
+        // Falla ambos ejercicios en la ronda inicial.
         stt.transcript = "zzz"
         viewModel.transcribeSpoken()
         viewModel.retry()
         viewModel.transcribeSpoken()
         viewModel.advance()
-        // e2 se acierta.
-        stt.transcript = "two"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
         viewModel.transcribeSpoken()
         viewModel.advance()
         assertTrue(viewModel.uiState.value.showMistakeReview)
 
-        // La corrección de e1 vuelve a fallar: 1/2 puntos = 50 %.
+        // Corrige los dos en la revisión: 0 aciertos + 2 corregidos = 50 %.
         viewModel.retryMistakes()
-        stt.transcript = "zzz"
+        stt.transcript = "one"
         viewModel.transcribeSpoken()
-        viewModel.retry()
+        viewModel.advance()
+        stt.transcript = "two"
         viewModel.transcribeSpoken()
         viewModel.advance()
 
@@ -209,6 +210,40 @@ class LessonViewModelTest {
         assertTrue(state.finished)
         assertFalse(state.passed)
         assertEquals(0, complete.calls)
+    }
+
+    @Test
+    fun `la revision re-encola el fallo, muestra el acierto y congela corazones`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(speakRepeat("e1", "good morning")), hearts = hearts, stt = stt)
+
+        // Falla los dos intentos de la ronda inicial y entra a la revisión.
+        stt.transcript = "zzz"
+        viewModel.transcribeSpoken()
+        viewModel.retry()
+        viewModel.transcribeSpoken()
+        assertEquals(4, viewModel.uiState.value.hearts)
+        viewModel.advance()
+        viewModel.retryMistakes()
+
+        // Vuelve a fallar en la revisión: se re-encola y no se cobra corazón.
+        viewModel.transcribeSpoken()
+
+        val afterFail = viewModel.uiState.value
+        assertEquals(2, afterFail.exercises.size)
+        assertEquals(4, afterFail.hearts)
+        assertNotNull(afterFail.feedback)
+
+        // El ítem re-encolado se acierta: feedback verde visible y corazones iguales.
+        viewModel.advance()
+        stt.transcript = "good morning"
+        viewModel.transcribeSpoken()
+
+        val afterCorrect = viewModel.uiState.value
+        assertNotNull(afterCorrect.feedback)
+        assertTrue(afterCorrect.feedback?.isCorrect == true)
+        assertEquals(4, afterCorrect.hearts)
     }
 
     @Test

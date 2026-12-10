@@ -187,6 +187,36 @@ class SpeechCaptureTest {
     }
 
     @Test
+    fun `la parada manual drena el buffer antes del finalResult`() {
+        val clock = FakeClock()
+        var stop = false
+        var reads = 0
+        val source =
+            FakeSource(clock) { buffer ->
+                reads++
+                if (reads >= 2) stop = true
+                fillConstant(buffer, 3277)
+            }
+        val recognizer = FakeRecognizer(finalText = "hola mundo")
+        val speechCapture =
+            SpeechCapture(
+                createSource = { source },
+                createRecognizer = { recognizer },
+                nanoTime = clock::nanoTime,
+                maxCaptureNanos = 100 * CHUNK_NANOS,
+                minCaptureNanos = 0L,
+                endpointGraceNanos = 0L,
+                shouldStop = { stop },
+            )
+
+        val updates = collectUpdates(speechCapture)
+
+        // 2 lecturas del bucle + ~300 ms de drenado (6 chunks de 50 ms).
+        assertTrue(source.readCount >= 8)
+        assertEquals("hola mundo", updates.last().finalText)
+    }
+
+    @Test
     fun `excepción de la fuente cierra todo una sola vez`() {
         val clock = FakeClock()
         val source = FakeSource(clock) { error("audio roto") }

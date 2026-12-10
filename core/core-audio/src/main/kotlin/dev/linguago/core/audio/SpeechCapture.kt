@@ -49,8 +49,11 @@ internal interface StreamRecognizer {
  * Bucle de captura streaming (ADR-020): lee chunks de ~50 ms (1600 bytes a
  * 16 kHz mono 16-bit), calcula la energía RMS sin asignaciones por frame y
  * emite un [SpeechCaptureUpdate] por lectura. Termina al agotar
- * [maxCaptureNanos] o por cancelación cooperativa; en todos los casos libera
- * la fuente y cierra el recognizer en `finally`.
+ * [maxCaptureNanos], por cancelación cooperativa o cuando [shouldStop] pide
+ * cerrar: en ese último caso se siguen leyendo los frames pendientes durante
+ * [FINAL_DRAIN_NANOS] antes del `finalResult`, para no amputar la última
+ * sílaba. En todos los casos libera la fuente y cierra el recognizer en
+ * `finally`.
  *
  * Tolerancia al endpoint prematuro de Vosk (ADR-043): el endpoint corta en
  * pausas breves y deja frases truncadas. Con [minCaptureNanos], todo
@@ -67,6 +70,7 @@ internal class SpeechCapture(
     private val maxCaptureNanos: Long = DEFAULT_MAX_CAPTURE_NANOS,
     private val minCaptureNanos: Long = DEFAULT_MIN_CAPTURE_NANOS,
     private val endpointGraceNanos: Long = DEFAULT_ENDPOINT_GRACE_NANOS,
+    private val shouldStop: () -> Boolean = { false },
 ) {
     constructor(
         source: PcmSource,
@@ -75,7 +79,7 @@ internal class SpeechCapture(
         maxCaptureNanos: Long = DEFAULT_MAX_CAPTURE_NANOS,
         minCaptureNanos: Long = DEFAULT_MIN_CAPTURE_NANOS,
         endpointGraceNanos: Long = DEFAULT_ENDPOINT_GRACE_NANOS,
-    ) : this({ source }, { recognizer }, nanoTime, maxCaptureNanos, minCaptureNanos, endpointGraceNanos)
+    ) : this({ source }, { recognizer }, nanoTime, maxCaptureNanos, minCaptureNanos, endpointGraceNanos, { false })
 
     /**
      * Captura hasta la expiración de la gracia del endpoint, el plazo o la
@@ -99,8 +103,13 @@ internal class SpeechCapture(
             val minUntil = startedAt + minCaptureNanos
             var readFailed = false
             var graceDone = false
+            var stopRequested = false
             while (!readFailed && !graceDone && nanoTime() < deadline) {
                 currentCoroutineContext().ensureActive()
+                if (shouldStop()) {
+                    stopRequested = true
+                    break
+                }
                 val now = nanoTime()
                 val endpointAt = lastEndpointAt
                 if (endpointAt != null && now - endpointAt >= endpointGraceNanos) {
@@ -124,12 +133,35 @@ internal class SpeechCapture(
                     }
                 }
             }
+            if (stopRequested) {
+                // Parada manual: se drena el búfer (~300 ms) y se refresca el
+                // parcial antes de pedir el finalResult.
+                drainPendingAudio(source, activeRecognizer, buffer)
+                partial = activeRecognizer.partialText()
+            }
             text = merge(text, partial.ifBlank { activeRecognizer.finalText() })
             emit(SpeechCaptureUpdate(rmsDb = rmsDb, partialText = partial, finalText = text))
             return text
         } finally {
             runCatching { source.release() }
             runCatching { recognizer?.close() }
+        }
+    }
+
+    /**
+     * Sigue alimentando al recognizer con lo que quede en el búfer durante
+     * [FINAL_DRAIN_NANOS]; así la última sílaba entra antes del `finalResult`.
+     */
+    private fun drainPendingAudio(
+        source: PcmSource,
+        recognizer: StreamRecognizer,
+        buffer: ByteArray,
+    ) {
+        val until = nanoTime() + FINAL_DRAIN_NANOS
+        while (nanoTime() < until) {
+            val read = source.read(buffer)
+            if (read <= 0) break
+            recognizer.acceptWaveForm(buffer, read)
         }
     }
 
@@ -182,6 +214,9 @@ internal class SpeechCapture(
 
         /** Escucha extra tras un enunciado para capturar su continuación. */
         const val DEFAULT_ENDPOINT_GRACE_NANOS = 1_200_000_000L
+
+        /** Drenado del búfer tras una parada manual antes del finalResult. */
+        const val FINAL_DRAIN_NANOS = 300_000_000L
         private const val DBFS_FACTOR = 20.0
         private const val PCM_FULL_SCALE = 32768.0
     }

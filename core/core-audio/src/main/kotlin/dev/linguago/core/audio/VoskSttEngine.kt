@@ -22,6 +22,7 @@ import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,6 +45,7 @@ public class VoskSttEngine
         private val lanes = ConcurrentHashMap<Language, NativeSerialLane<Model>>()
         private val lifecycle = Mutex()
         private val warmup = WarmupStateRegistry()
+        private val stopRequested = AtomicBoolean(false)
 
         override fun isReadyFor(language: Language): Boolean = warmup.isReady(language)
 
@@ -57,6 +59,15 @@ public class VoskSttEngine
             }
         }
 
+        /**
+         * Pide cerrar la captura en curso: el bucle drena el búfer pendiente y
+         * llama a `finalResult` en lugar de descartar la última sílaba.
+         */
+        override fun requestStop(): Boolean {
+            stopRequested.set(true)
+            return true
+        }
+
         override fun observeTranscription(
             language: Language,
             hints: List<String>,
@@ -64,6 +75,7 @@ public class VoskSttEngine
             flow {
                 if (!isReadyFor(language)) warmUp(language)
                 val grammar = VoskGrammar.fromHints(hints)
+                stopRequested.set(false)
                 lane(language).use { model ->
                     SpeechCapture(
                         createSource = { AudioRecordSource(sampleRateHz = SAMPLE_RATE_HZ) },
@@ -75,6 +87,7 @@ public class VoskSttEngine
                             )
                         },
                         nanoTime = System::nanoTime,
+                        shouldStop = { stopRequested.get() },
                     ).run { update -> emit(update) }
                 }
             }.flowOn(Dispatchers.IO)
