@@ -6,6 +6,30 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.7.1] - 2026-12-10
+
+### Añadido
+
+- **Glosario de respaldo curado:** 535 entradas inglés→español y fusión del
+  glosario curado de todo el curso, con más inflexiones (posesivos, `-ing` con
+  `-e`, `-ier`, `-ly`, comparativos). La cobertura del long-press sobre los
+  bancos de tokens sube del 3 % al 95.7 %. Si una palabra no tiene entrada, la
+  burbuja lo indica en vez de no responder.
+
+### Corregido
+
+- **Cierre de la captura de voz:** al detener manualmente la grabación se drenan
+  300 ms del búfer antes del `finalResult`, así no se pierde la última palabra.
+- **Tolerancia de «Escucha y repite»:** aprobación en tres niveles (90 % exacto,
+  75–89 % con aviso de pronunciación sin coste, por debajo segunda oportunidad)
+  con emparejado fonético de palabras largas.
+- **Producción oral:** mínimo de palabras realista (45 % de la respuesta modelo,
+  entre 6 y 10) y aprobación con ideas clave + autoevaluación ≥ 1.5, con aviso
+  ámbar cuando la aprobación es parcial.
+- **Revisión de errores:** los fallos se re-encolan al final de la cola, el
+  acierto muestra su feedback y los corazones se congelan durante la
+  remediación.
+
 ## [3.7.0] - 2026-12-09
 
 ### Añadido
