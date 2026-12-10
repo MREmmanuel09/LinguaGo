@@ -17,7 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +48,15 @@ fun RewardSheet(
 ) {
     val animations = rememberAnimationsEnabled()
     val counter = remember { Animatable(0f) }
+
+    // Al continuar, el sheet se desmonta primero y solo después se dispara la
+    // navegación: así no queda pintado (ni atenuado) encima del mapa durante
+    // la transición de vuelta a Home.
+    var visible by remember { mutableStateOf(true) }
+    LaunchedEffect(visible) {
+        if (!visible) onContinue()
+    }
+    if (!visible) return
 
     LaunchedEffect(xpEarned, animations) {
         val target = xpEarned.coerceAtLeast(0).toFloat()
@@ -105,7 +117,7 @@ fun RewardSheet(
             Spacer(Modifier.height(20.dp))
             PrimaryButton3D(
                 text = "Volver al camino",
-                onClick = onContinue,
+                onClick = { visible = false },
                 modifier = Modifier.fillMaxWidth(),
             )
         }

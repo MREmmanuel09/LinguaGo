@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import dev.linguago.core.ui.components.path.PathNode
 import dev.linguago.core.ui.components.path.PathNodeState
 import dev.linguago.core.ui.components.path.UnitHeader
@@ -73,73 +75,104 @@ fun LearningPath(
         contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        items(
-            items = rows,
-            key = { row -> rowKey(row.item) },
-        ) { row ->
+        // Cabeceras fijas (stickyHeader): la unidad actual se queda arriba con
+        // fondo opaco, por encima de los nodos y con una regla inferior, para
+        // que el zigzag pase por debajo sin superposición ilegible.
+        rows.forEach { row ->
             when (val item = row.item) {
                 is PathItem.Header ->
-                    UnitHeader(
-                        title = item.title,
-                        completed = item.completed,
-                        total = item.total,
-                        stage = item.stage,
-                        modifier = Modifier.padding(top = 20.dp, bottom = 6.dp),
-                    )
-                is PathItem.Node -> {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Spacer(Modifier.weight((0.5f + row.bias).coerceAtLeast(0.06f)))
-                            Box {
-                                PathNode(
-                                    node = item.node,
-                                    onClick = { id ->
-                                        val lessonId = item.lessonId
-                                        if (lessonId != null) {
-                                            onLessonClick(lessonId)
-                                        } else {
-                                            onChestClick(item.node.id.removePrefix("chest:"), item.node.label)
-                                        }
-                                    },
-                                )
-                            }
-                            Spacer(Modifier.weight((0.5f - row.bias).coerceAtLeast(0.06f)))
-                        }
-                        Text(
-                            text = if (item.lessonId == null) "Cofre" else item.node.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color =
-                                when (item.node.state) {
-                                    PathNodeState.LOCKED,
-                                    PathNodeState.CHEST_LOCKED,
-                                    -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                    stickyHeader(key = rowKey(item)) {
+                        Column(
                             modifier =
                                 Modifier
-                                    .widthIn(max = 168.dp)
-                                    .padding(top = 2.dp, start = 8.dp, end = 8.dp),
-                        )
-                        val nextBias = row.nextBias
-                        if (nextBias != null) {
-                            PathConnector(
-                                fromBias = row.bias,
-                                toBias = nextBias,
+                                    .fillMaxWidth()
+                                    .zIndex(1f)
+                                    .background(MaterialTheme.colorScheme.background),
+                        ) {
+                            UnitHeader(
+                                title = item.title,
+                                completed = item.completed,
+                                total = item.total,
+                                stage = item.stage,
+                                modifier = Modifier.padding(top = 20.dp, bottom = 6.dp),
+                            )
+                            HorizontalDivider(
+                                thickness = 1.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant,
-                                animated =
-                                    item.node.state == PathNodeState.AVAILABLE ||
-                                        item.node.state == PathNodeState.IN_PROGRESS,
                             )
                         }
                     }
-                }
+                is PathItem.Node ->
+                    item(key = rowKey(item)) {
+                        PathNodeRow(
+                            item = item,
+                            row = row,
+                            onLessonClick = onLessonClick,
+                            onChestClick = onChestClick,
+                        )
+                    }
             }
+        }
+    }
+}
+
+/** Nodo del zigzag con su etiqueta y el conector hacia el siguiente nodo. */
+@Composable
+private fun PathNodeRow(
+    item: PathItem.Node,
+    row: PathRow,
+    onLessonClick: (String) -> Unit,
+    onChestClick: (String, String) -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.weight((0.5f + row.bias).coerceAtLeast(0.06f)))
+            Box {
+                PathNode(
+                    node = item.node,
+                    onClick = { id ->
+                        val lessonId = item.lessonId
+                        if (lessonId != null) {
+                            onLessonClick(lessonId)
+                        } else {
+                            onChestClick(item.node.id.removePrefix("chest:"), item.node.label)
+                        }
+                    },
+                )
+            }
+            Spacer(Modifier.weight((0.5f - row.bias).coerceAtLeast(0.06f)))
+        }
+        Text(
+            text = if (item.lessonId == null) "Cofre" else item.node.label,
+            style = MaterialTheme.typography.labelSmall,
+            color =
+                when (item.node.state) {
+                    PathNodeState.LOCKED,
+                    PathNodeState.CHEST_LOCKED,
+                    -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier
+                    .widthIn(max = 168.dp)
+                    .padding(top = 2.dp, start = 8.dp, end = 8.dp),
+        )
+        val nextBias = row.nextBias
+        if (nextBias != null) {
+            PathConnector(
+                fromBias = row.bias,
+                toBias = nextBias,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                animated =
+                    item.node.state == PathNodeState.AVAILABLE ||
+                        item.node.state == PathNodeState.IN_PROGRESS,
+            )
         }
     }
 }

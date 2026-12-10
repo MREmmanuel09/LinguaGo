@@ -25,7 +25,6 @@ import dev.linguago.core.domain.model.GrammarPoint
 import dev.linguago.core.domain.model.Language
 import dev.linguago.core.domain.model.LessonId
 import dev.linguago.core.domain.model.LessonSession
-import dev.linguago.core.domain.model.XP_PER_CORRECT_ANSWER
 import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.repository.ReviewRepository
 import dev.linguago.core.domain.usecase.CompleteLessonUseCase
@@ -111,7 +110,7 @@ data class LessonUiState(
     val briefSeen: Boolean = false,
     val exercises: List<Exercise> = emptyList(),
     val index: Int = 0,
-    val xpEarned: Int = 0,
+    val earnedXp: Int = 0,
     /** Aciertos consecutivos de la sesión (ADR-033); no se persiste. */
     val combo: Int = 0,
     /** `true` mientras el TTS suspendido está reproduciendo (ADR-033). */
@@ -784,7 +783,7 @@ class LessonViewModel
                     briefSeen = resumed,
                     exercises = exercises,
                     index = restoredIndex,
-                    xpEarned = restoredXp,
+                    earnedXp = restoredXp,
                     glossary = LessonGlossary.fromLesson(session.lesson),
                     totalExercises = allExercises.size,
                     correctCount = restoredCorrect,
@@ -841,7 +840,7 @@ class LessonViewModel
          */
         private fun persistSession(state: LessonUiState) {
             savedStateHandle[LESSON_INDEX_KEY] = state.index
-            savedStateHandle[LESSON_XP_KEY] = state.xpEarned
+            savedStateHandle[LESSON_XP_KEY] = state.earnedXp
             savedStateHandle[LESSON_CORRECT_KEY] = state.correctCount
             savedStateHandle[LESSON_INCORRECT_KEY] = state.incorrectCount
             savedStateHandle[LESSON_SKIPPED_KEY] = state.skippedCount
@@ -1032,12 +1031,7 @@ class LessonViewModel
                                         nearMiss = grading.nearMiss,
                                         skipped = skipped,
                                     ),
-                                xpEarned =
-                                    if (awardXp) {
-                                        current.xpEarned + XP_PER_CORRECT_ANSWER
-                                    } else {
-                                        current.xpEarned
-                                    },
+                                earnedXp = LessonScoring.awardXp(current.earnedXp, awardXp),
                                 xpAwardedForExercise =
                                     current.xpAwardedForExercise || (grading.isCorrect && !skipped),
                                 hearts = outcome.hearts?.hearts ?: current.hearts,
@@ -1158,16 +1152,19 @@ class LessonViewModel
             val state = _uiState.value
             if (finishing || state.lessonCancelled || state.finished) return
             finishing = true
-            val earned = state.xpEarned
+            val earnedXp = LessonScoring.finalXp(state.earnedXp, cancelled = state.lessonCancelled)
             val scorePercent = state.score.percentage
             viewModelScope.launch {
-                completeLessonUseCase(LessonId(lessonId), earned, scorePercent)
+                completeLessonUseCase(LessonId(lessonId), earnedXp, scorePercent)
                 session?.let { current ->
                     reviewRepository.collectFromLesson(current.course, current.lesson)
                 }
                 _uiState.update {
                     it.copy(
                         finished = true,
+                        // Mismo valor que se acaba de persistir: el resumen y la
+                        // racha/XP total no pueden discrepar (ADR-025).
+                        earnedXp = earnedXp,
                         feedback = null,
                         showMistakeReview = false,
                         score =

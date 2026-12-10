@@ -289,10 +289,10 @@ private fun LessonContent(
     when {
         uiState.loading -> Loading(modifier)
         uiState.invalid -> Invalid(modifier, onExit)
-        uiState.lessonCancelled -> CancelledLessonSheet(xpLost = uiState.xpEarned, onExit = onExit, modifier = modifier)
+        uiState.lessonCancelled -> CancelledLessonSheet(xpLost = uiState.earnedXp, onExit = onExit, modifier = modifier)
         uiState.finished ->
             RewardSheet(
-                xpEarned = uiState.xpEarned,
+                xpEarned = uiState.earnedXp,
                 correct = uiState.score.correct,
                 incorrect = uiState.score.incorrect,
                 percentage = uiState.score.percentage,

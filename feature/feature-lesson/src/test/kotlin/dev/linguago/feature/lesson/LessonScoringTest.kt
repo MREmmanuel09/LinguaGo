@@ -1,5 +1,6 @@
 package dev.linguago.feature.lesson
 
+import dev.linguago.core.domain.model.XP_PER_CORRECT_ANSWER
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -28,5 +29,33 @@ class LessonScoringTest {
         assertEquals(67, LessonScoring.score(total = 3, correct = 2).percentage)
         assertEquals(0, LessonScoring.score(total = 5, correct = -2).correct)
         assertEquals(100, LessonScoring.score(total = 5, correct = 99).percentage)
+    }
+
+    @Test
+    fun `solo suma xp cuando el intento lo merece`() {
+        assertEquals(0, LessonScoring.awardXp(current = 0, awarded = false))
+        assertEquals(XP_PER_CORRECT_ANSWER, LessonScoring.awardXp(current = 0, awarded = true))
+        assertEquals(
+            2 * XP_PER_CORRECT_ANSWER,
+            LessonScoring.awardXp(current = XP_PER_CORRECT_ANSWER, awarded = true),
+        )
+    }
+
+    @Test
+    fun `el xp del resumen es exactamente el que se persiste`() {
+        // Siete aciertos y un reintento fallido (no suma) dejan la sesión así.
+        var earned = 0
+        repeat(7) { earned = LessonScoring.awardXp(earned, awarded = true) }
+        earned = LessonScoring.awardXp(earned, awarded = false)
+
+        // RewardSheet y CompleteLessonUseCase reciben finalXp(earned): mismo valor.
+        assertEquals(7 * XP_PER_CORRECT_ANSWER, LessonScoring.finalXp(earned))
+    }
+
+    @Test
+    fun `el xp final se anula al cancelar y nunca es negativo`() {
+        assertEquals(0, LessonScoring.finalXp(earned = 42, cancelled = true))
+        assertEquals(0, LessonScoring.finalXp(earned = -5))
+        assertEquals(42, LessonScoring.finalXp(earned = 42))
     }
 }
