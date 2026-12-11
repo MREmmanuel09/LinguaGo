@@ -1,5 +1,6 @@
 package dev.linguago.feature.lesson
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -49,6 +50,7 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 
 /** Feedback de la respuesta evaluada, visible hasta que el usuario avanza. */
+@Immutable
 data class ExerciseFeedback(
     val isCorrect: Boolean,
     /** Explicación concreta del `feedbackOnError` (ADR-018); `null` en v1. */
@@ -101,6 +103,7 @@ enum class FreeSpeakingInput {
  * vivo, palabras clave detectadas, transcripción final, desglose heurístico
  * y autoevaluación por criterio (0 = aún no, 1 = casi, 2 = sí).
  */
+@Immutable
 data class FreeSpeakingState(
     val recording: Boolean = false,
     val waveform: List<Float> = emptyList(),
@@ -124,12 +127,14 @@ data class FreeSpeakingState(
  * en la frase (B-06, D-03). El índice es único durante el ejercicio y evita
  * que tocar una ocurrencia seleccione o deseleccione todas las iguales.
  */
+@Immutable
 data class IndexedToken(
     val id: Int,
     val text: String,
 )
 
 /** Voz y audio del ejercicio actual: TTS, STT, warmup y silencio temporal. */
+@Immutable
 data class SpeechState(
     /** `true` mientras el TTS suspendido está reproduciendo (ADR-033). */
     val speaking: Boolean = false,
@@ -147,6 +152,7 @@ data class SpeechState(
 )
 
 /** Fichas, cloze y dictado del ejercicio actual. */
+@Immutable
 data class TokensState(
     // Tablero de tokens (Translate / OrderWords)
     val availableTokens: List<IndexedToken> = emptyList(),
@@ -160,6 +166,7 @@ data class TokensState(
 )
 
 /** Tablero de parejas: piezas, selección y resultado del par. */
+@Immutable
 data class PairsState(
     // Parejas (MatchPairs): orden de dibujo de las derechas + estado de asocio
     val shuffledRights: List<Int> = emptyList(),
@@ -171,6 +178,7 @@ data class PairsState(
 )
 
 /** Resultado y cierre de la sesión (ADR-036). */
+@Immutable
 data class ResultState(
     val earnedXp: Int = 0,
     val finished: Boolean = false,
@@ -207,7 +215,7 @@ data class ResultState(
  * respuesta (tokens/parejas) y el feedback. Las vidas son una penalización
  * no bloqueante (ADR-025): a 0 la lección se cancela y no se guarda su XP.
  */
-
+@Immutable
 data class LessonUiState(
     val loading: Boolean = true,
     val invalid: Boolean = false,
@@ -596,9 +604,7 @@ class LessonViewModel
         fun skipFreeSpeaking() {
             if (_uiState.value.feedback != null || _uiState.value.answerLocked) return
             if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
-            _uiState.update {
-                it.copy(speech = it.speech.copy(voiceMutedUntilEpochMs = System.currentTimeMillis() + VOICE_MUTE_MILLIS))
-            }
+            muteVoice()
             submitAnswer(
                 ExerciseAnswer.FreeSpoken(transcript = "", durationMillis = 0L),
                 session?.lesson?.grammarPoints.orEmpty(),
@@ -735,9 +741,7 @@ class LessonViewModel
             if (state.speech.listening || state.feedback != null || state.answerLocked) return
             // Silencia la voz 15 minutos: los siguientes ejercicios de voz se
             // omiten solos o pasan a modo escrito (B-02: sin corazón ni combo).
-            _uiState.update {
-                it.copy(speech = it.speech.copy(voiceMutedUntilEpochMs = System.currentTimeMillis() + VOICE_MUTE_MILLIS))
-            }
+            muteVoice()
             submitAnswer(
                 ExerciseAnswer.SpokenText(""),
                 consumeHeart = false,
@@ -1325,6 +1329,25 @@ class LessonViewModel
         }
 
         private fun isVoiceMuted(): Boolean = System.currentTimeMillis() < _uiState.value.speech.voiceMutedUntilEpochMs
+
+        /**
+         * Silencia la voz y limpia la marca al expirar: el estado cambia (no el
+         * reloj) para no romper la promesa de inmutabilidad que asume Compose.
+         */
+        private fun muteVoice() {
+            val until = System.currentTimeMillis() + VOICE_MUTE_MILLIS
+            _uiState.update { it.copy(speech = it.speech.copy(voiceMutedUntilEpochMs = until)) }
+            viewModelScope.launch {
+                delay(VOICE_MUTE_MILLIS)
+                _uiState.update { state ->
+                    if (state.speech.voiceMutedUntilEpochMs == until) {
+                        state.copy(speech = state.speech.copy(voiceMutedUntilEpochMs = 0L))
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
 
         /** Avanza sin feedback tras omitir automáticamente un ejercicio de voz. */
         private fun advanceSilently(index: Int) {
