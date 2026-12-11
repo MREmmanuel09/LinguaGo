@@ -37,6 +37,10 @@ public interface LessonProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     public suspend fun upsert(entity: LessonProgressEntity)
+
+    /** Lote atómico para restauraciones y nivelación (una sola transacción). */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    public suspend fun upsertAll(entities: List<LessonProgressEntity>)
 }
 
 /** DAO del repaso espaciado (WordProgress FSRS, ADR-016). */

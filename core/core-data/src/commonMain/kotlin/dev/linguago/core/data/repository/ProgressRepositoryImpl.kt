@@ -128,31 +128,41 @@ public class ProgressRepositoryImpl
                 }
             }
 
+        /**
+         * Marca como completadas las lecciones desbloqueadas por el test de nivel.
+         * Lee el progreso existente una sola vez ([LessonProgressDao.snapshotAll])
+         * y escribe un único `upsertAll` con las que cambian: antes eran 2N
+         * consultas en bucle y un fallo podía dejar escrituras a medias; ahora el
+         * lote de lecciones es atómico (Room lo ejecuta en una transacción).
+         */
         override suspend fun markLessonsCompletedByPlacement(lessonIds: List<LessonId>): Result<Int> =
             withContext(dispatchers.io) {
                 try {
                     val dao: LessonProgressDao = database.lessonProgressDao()
-                    var newlyCompleted = 0
-                    lessonIds.distinct().forEach { lessonId ->
-                        val previous = dao.load(lessonId.value)
-                        if (previous?.completed == true) return@forEach
-                        dao.upsert(
-                            LessonProgressEntity(
-                                lessonId = lessonId.value,
-                                completed = true,
-                                xp = previous?.xp ?: 0,
-                                attempts = previous?.attempts ?: 0,
-                                speakingAttempts = previous?.speakingAttempts ?: 0,
-                                speakingPassedAttempts = previous?.speakingPassedAttempts ?: 0,
-                                speakingBestWpm = previous?.speakingBestWpm ?: 0f,
-                                speakingLastScore = previous?.speakingLastScore ?: 0f,
-                                bestScorePercent = previous?.bestScorePercent ?: 0,
-                                lastScorePercent = previous?.lastScorePercent ?: 0,
-                            ),
-                        )
-                        newlyCompleted++
+                    val existing = dao.snapshotAll().associateBy { it.lessonId }
+                    val updates =
+                        lessonIds
+                            .distinct()
+                            .filter { existing[it.value]?.completed != true }
+                            .map { lessonId ->
+                                val previous = existing[lessonId.value]
+                                LessonProgressEntity(
+                                    lessonId = lessonId.value,
+                                    completed = true,
+                                    xp = previous?.xp ?: 0,
+                                    attempts = previous?.attempts ?: 0,
+                                    speakingAttempts = previous?.speakingAttempts ?: 0,
+                                    speakingPassedAttempts = previous?.speakingPassedAttempts ?: 0,
+                                    speakingBestWpm = previous?.speakingBestWpm ?: 0f,
+                                    speakingLastScore = previous?.speakingLastScore ?: 0f,
+                                    bestScorePercent = previous?.bestScorePercent ?: 0,
+                                    lastScorePercent = previous?.lastScorePercent ?: 0,
+                                )
+                            }
+                    if (updates.isNotEmpty()) {
+                        dao.upsertAll(updates)
                     }
-                    Result.success(newlyCompleted)
+                    Result.success(updates.size)
                 } catch (e: Exception) {
                     Result.error(LinguaError.Unknown)
                 }
@@ -223,6 +233,12 @@ public class ProgressRepositoryImpl
                 }
             }
 
+        /**
+         * Restaura un snapshot remoto fusionándolo con el local (I4: solo avanza).
+         * Las lecciones se escriben en un único `upsertAll`, que Room ejecuta en
+         * una sola transacción: antes un fallo a mitad del bucle podía dejar la
+         * restauración parcial; ahora el lote de lecciones es atómico (todo o nada).
+         */
         override suspend fun restore(snapshot: SyncSnapshot): Result<StreakState> =
             withContext(dispatchers.io) {
                 try {
@@ -237,21 +253,8 @@ public class ProgressRepositoryImpl
                             totalXp = merged.totalXp,
                         ),
                     )
-                    merged.lessons.forEach { entry ->
-                        database.lessonProgressDao().upsert(
-                            LessonProgressEntity(
-                                lessonId = entry.lessonId,
-                                completed = entry.completed,
-                                xp = entry.xp,
-                                attempts = entry.attempts,
-                                speakingAttempts = entry.speakingAttempts,
-                                speakingPassedAttempts = entry.speakingPassedAttempts,
-                                speakingBestWpm = entry.speakingBestWpm,
-                                speakingLastScore = entry.speakingLastScore,
-                                bestScorePercent = entry.bestScorePercent,
-                                lastScorePercent = entry.lastScorePercent,
-                            ),
-                        )
+                    if (merged.lessons.isNotEmpty()) {
+                        database.lessonProgressDao().upsertAll(merged.lessons.map { it.toEntity() })
                     }
                     if (merged.words.isNotEmpty()) {
                         database.wordProgressDao().upsertAll(merged.words.map { it.toEntity() })
@@ -340,6 +343,20 @@ private fun LessonProgressEntity.toDomain(): LessonProgress =
 
 private fun LessonProgressEntity.toSnapshotEntry(): SyncSnapshot.LessonEntry =
     SyncSnapshot.LessonEntry(
+        lessonId = lessonId,
+        completed = completed,
+        xp = xp,
+        attempts = attempts,
+        speakingAttempts = speakingAttempts,
+        speakingPassedAttempts = speakingPassedAttempts,
+        speakingBestWpm = speakingBestWpm,
+        speakingLastScore = speakingLastScore,
+        bestScorePercent = bestScorePercent,
+        lastScorePercent = lastScorePercent,
+    )
+
+private fun SyncSnapshot.LessonEntry.toEntity(): LessonProgressEntity =
+    LessonProgressEntity(
         lessonId = lessonId,
         completed = completed,
         xp = xp,

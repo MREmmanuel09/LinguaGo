@@ -113,4 +113,20 @@ public object DatabaseMigrations {
                 )
             }
         }
+
+    /**
+     * v5→v6: indexa `word_progress` por `(courseId, nextReviewEpochMillis)`
+     * para acelerar la consulta de la próxima tarjeta a repasar de cada curso.
+     * No toca datos: solo crea el índice con el nombre que genera Room.
+     */
+    public val MIGRATION_5_6: Migration =
+        object : Migration(5, 6) {
+            override fun migrate(db: SQLiteConnection) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_word_progress_courseId_nextReviewEpochMillis` " +
+                        "ON `word_progress` (`courseId`, `nextReviewEpochMillis`)",
+                )
+            }
+        }
 }

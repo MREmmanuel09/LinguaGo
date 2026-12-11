@@ -10,6 +10,7 @@ import androidx.room.RoomDatabase
  * v3: agrega métricas de producción oral y errores frecuentes (ADR-021).
  * v4: agrega `hearts_progress` para las vidas con regeneración (ADR-025).
  * v5: agrega actividad diaria, notas culturales y precisión (ADR-050).
+ * v6: indexa `word_progress` por curso y próxima revisión.
  */
 @Database(
     entities = [
@@ -19,7 +20,7 @@ import androidx.room.RoomDatabase
         HeartsProgressEntity::class,
         DailyActivityEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 public abstract class LinguagoDatabase : RoomDatabase() {

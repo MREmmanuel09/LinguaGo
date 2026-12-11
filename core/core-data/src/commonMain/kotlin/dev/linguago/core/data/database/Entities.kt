@@ -2,6 +2,7 @@ package dev.linguago.core.data.database
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
@@ -75,6 +76,7 @@ public data class HeartsProgressEntity(
 @Entity(
     tableName = "word_progress",
     primaryKeys = ["word", "courseId"],
+    indices = [Index(value = ["courseId", "nextReviewEpochMillis"])],
 )
 public data class WordProgressEntity(
     public val word: String,
