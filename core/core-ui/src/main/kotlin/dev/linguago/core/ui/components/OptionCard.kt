@@ -29,7 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -116,6 +118,7 @@ fun OptionCard(
         animationSpec = if (animations) tween(durationMillis = 180) else snap(),
         label = "optionContent",
     )
+    val haptics = LocalHapticFeedback.current
     var pressed by remember { mutableStateOf(false) }
     var showTranslation by remember { mutableStateOf(false) }
     LaunchedEffect(text, translations) {
@@ -162,14 +165,17 @@ fun OptionCard(
                                     pressed = true
                                     tryAwaitRelease()
                                     pressed = false
-                                    showTranslation = false
                                 }
                             },
                             onLongPress = {
-                                if (enabled && translations != null) showTranslation = true
+                                if (enabled && translations != null) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showTranslation = true
+                                }
                             },
                             onTap = {
                                 if (enabled) {
+                                    showTranslation = false
                                     feedback.play(FeedbackCue.SELECT)
                                     onClick()
                                 }
@@ -230,6 +236,7 @@ fun OptionCard(
                 translations = translations,
                 visible = showTranslation,
                 onDismiss = { showTranslation = false },
+                dismissible = true,
             )
         }
     }

@@ -5,6 +5,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,12 +32,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -47,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.linguago.core.domain.logic.ClozePassageParser
 import dev.linguago.core.domain.logic.ClozeSegment
+import dev.linguago.core.domain.logic.LessonGlossary
 import dev.linguago.core.ui.feedback.FeedbackCue
+import dev.linguago.core.ui.feedback.LocalInteractionFeedback
 import dev.linguago.core.ui.feedback.feedbackClickable
 import dev.linguago.core.ui.theme.LinguaMotion
 import dev.linguago.core.ui.theme.LinguaTheme
@@ -154,6 +159,9 @@ public fun ClozeDragDropBoard(
                     dragging = drag.dragging == option,
                     enabled = enabled,
                     drag = drag,
+                    translations =
+                        LessonGlossary.lookupPhrase(glossary, option)
+                            ?: listOf("Sin traducción en el glosario"),
                     register = { coordinates -> drag.optionCoords[option] = coordinates },
                     onTap = { assignToActiveBlank(option) },
                     onAssigned = { blankId, dropped ->
@@ -290,68 +298,91 @@ private fun ClozeOptionChip(
     option: String,
     dragging: Boolean,
     enabled: Boolean,
+    translations: List<String>,
     drag: ClozeDragState,
     register: (LayoutCoordinates) -> Unit,
     onTap: () -> Unit,
     onAssigned: (blankId: String, option: String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val feedback = LocalInteractionFeedback.current
+    val haptics = LocalHapticFeedback.current
+    var showTranslation by remember(option) { mutableStateOf(false) }
     val animations = rememberAnimationsEnabled()
     val scale by animateFloatAsState(
         targetValue = if (dragging && animations) 1.06f else 1f,
         animationSpec = LinguaMotion.SpringSnappy,
         label = "clozeDragScale",
     )
-    Text(
-        text = option,
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (dragging) colors.onPrimary else colors.onSurface,
-        modifier =
-            Modifier
-                .onGloballyPositioned { coordinates -> register(coordinates) }
-                .zIndex(if (dragging) 1f else 0f)
-                .graphicsLayer {
-                    if (dragging) {
-                        translationX = drag.dragOffset.value.x
-                        translationY = drag.dragOffset.value.y
-                    }
-                    scaleX = scale
-                    scaleY = scale
-                }.clip(RoundedCornerShape(12.dp))
-                .background(if (dragging) colors.primary else colors.surface)
-                .feedbackClickable(FeedbackCue.SELECT, enabled = enabled, onClick = onTap)
-                .semantics {
-                    role = Role.Button
-                }.padding(horizontal = 12.dp, vertical = 14.dp)
-                .pointerInput(option, enabled) {
-                    if (!enabled) return@pointerInput
-                    detectDragGestures(
-                        onDragStart = { start ->
-                            val coordinates = drag.optionCoords[option]
-                            drag.dragging = option
-                            drag.dragOffset.value = Offset.Zero
-                            drag.pointerGlobal = (coordinates?.positionInWindow() ?: Offset.Zero) + start
+    Box {
+        Text(
+            text = option,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (dragging) colors.onPrimary else colors.onSurface,
+            modifier =
+                Modifier
+                    .onGloballyPositioned { coordinates -> register(coordinates) }
+                    .zIndex(if (dragging) 1f else 0f)
+                    .graphicsLayer {
+                        if (dragging) {
+                            translationX = drag.dragOffset.value.x
+                            translationY = drag.dragOffset.value.y
+                        }
+                        scaleX = scale
+                        scaleY = scale
+                    }.clip(RoundedCornerShape(12.dp))
+                    .background(if (dragging) colors.primary else colors.surface)
+                    .combinedClickable(
+                        enabled = enabled,
+                        onClick = {
+                            feedback.play(FeedbackCue.SELECT)
+                            showTranslation = false
+                            onTap()
                         },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            drag.dragOffset.value += dragAmount
-                            drag.pointerGlobal += dragAmount
-                            val hit =
-                                drag.blankCoords.entries.firstOrNull { (_, coordinates) ->
-                                    coordinates.boundsInWindow().contains(drag.pointerGlobal)
-                                }
-                            val targetId = hit?.key
-                            if (targetId != drag.target) drag.target = targetId
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showTranslation = true
                         },
-                        onDragEnd = {
-                            val targetId = drag.target
-                            if (targetId != null && drag.dragging == option) onAssigned(targetId, option)
-                            drag.reset()
-                        },
-                        onDragCancel = { drag.reset() },
-                    )
-                },
-    )
+                    ).semantics {
+                        role = Role.Button
+                    }.padding(horizontal = 12.dp, vertical = 14.dp)
+                    .pointerInput(option, enabled) {
+                        if (!enabled) return@pointerInput
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                val coordinates = drag.optionCoords[option]
+                                drag.dragging = option
+                                drag.dragOffset.value = Offset.Zero
+                                drag.pointerGlobal = (coordinates?.positionInWindow() ?: Offset.Zero) + start
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                drag.dragOffset.value += dragAmount
+                                drag.pointerGlobal += dragAmount
+                                val hit =
+                                    drag.blankCoords.entries.firstOrNull { (_, coordinates) ->
+                                        coordinates.boundsInWindow().contains(drag.pointerGlobal)
+                                    }
+                                val targetId = hit?.key
+                                if (targetId != drag.target) drag.target = targetId
+                            },
+                            onDragEnd = {
+                                val targetId = drag.target
+                                if (targetId != null && drag.dragging == option) onAssigned(targetId, option)
+                                drag.reset()
+                            },
+                            onDragCancel = { drag.reset() },
+                        )
+                    },
+        )
+        TranslationTooltip(
+            translations = translations,
+            visible = showTranslation,
+            onDismiss = { showTranslation = false },
+            term = option,
+            dismissible = true,
+        )
+    }
 }
 
 /**

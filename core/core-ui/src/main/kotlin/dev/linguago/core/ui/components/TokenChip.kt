@@ -21,7 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -106,6 +108,7 @@ public fun TokenChip(
         animationSpec = if (animations) tween(durationMillis = 160) else snap(),
         label = "tokenBorder",
     )
+    val haptics = LocalHapticFeedback.current
     var pressed by remember { mutableStateOf(false) }
     var showTranslation by remember { mutableStateOf(false) }
     LaunchedEffect(token, translations) {
@@ -156,14 +159,17 @@ public fun TokenChip(
                                     pressed = true
                                     tryAwaitRelease()
                                     pressed = false
-                                    showTranslation = false
                                 }
                             },
                             onLongPress = {
-                                if (enabled && translations != null) showTranslation = true
+                                if (enabled && translations != null) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showTranslation = true
+                                }
                             },
                             onTap = {
                                 if (enabled) {
+                                    showTranslation = false
                                     feedback.play(if (selected) FeedbackCue.DESELECT else FeedbackCue.SELECT)
                                     onToggle(token)
                                 }
@@ -197,6 +203,7 @@ public fun TokenChip(
                 translations = translations,
                 visible = showTranslation,
                 onDismiss = { showTranslation = false },
+                dismissible = true,
             )
         }
     }

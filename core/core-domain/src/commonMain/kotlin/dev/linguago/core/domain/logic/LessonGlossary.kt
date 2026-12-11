@@ -191,6 +191,23 @@ public object LessonGlossary {
         }
 
     /**
+     * Traducción de una opción o ficha: primero la frase completa y, si no
+     * existe, composición palabra a palabra (politer than → más educado que).
+     * `null` solo cuando ninguna palabra tiene entrada.
+     */
+    public fun lookupPhrase(
+        glossary: Map<String, List<String>>,
+        phrase: String,
+    ): List<String>? {
+        lookupExact(glossary, phrase)?.let { return it }
+        val words = normalize(phrase).split(' ').filter { word -> word.isNotBlank() }
+        if (words.size <= 1) return lookup(glossary, phrase)
+        val parts = words.mapNotNull { word -> lookup(glossary, word)?.firstOrNull() }
+        if (parts.isEmpty()) return null
+        return listOf(parts.joinToString(" "))
+    }
+
+    /**
      * Busca una frase exacta normalizada en el glosario (modismos y
      * colocaciones del contenido, p. ej. `play it by ear`).
      */

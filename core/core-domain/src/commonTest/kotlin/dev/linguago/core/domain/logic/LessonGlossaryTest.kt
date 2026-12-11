@@ -173,6 +173,38 @@ public class LessonGlossaryTest {
     }
 
     @Test
+    public fun `resuelve frases multi-palabra componiendo el glosario`() {
+        val glossary =
+            mapOf(
+                "politer" to listOf("más educado"),
+                "than" to listOf("que"),
+                "more polite" to listOf("más educado"),
+            )
+
+        // Frase exacta primero y composición palabra a palabra después.
+        assertEquals(listOf("más educado"), LessonGlossary.lookupPhrase(glossary, "more polite"))
+        assertEquals(listOf("más educado que"), LessonGlossary.lookupPhrase(glossary, "politer than"))
+        assertNull(LessonGlossary.lookupPhrase(glossary, "zzz qqq"))
+    }
+
+    @Test
+    public fun `compone was cheering con el respaldo curado`() {
+        val course =
+            Course(
+                id = CourseId("es-en"),
+                fromLanguage = Language.SPANISH,
+                toLanguage = Language.ENGLISH,
+                levels = emptyList(),
+            )
+        val glossary = LessonGlossary.fromCourse(course)
+
+        val composed = LessonGlossary.lookupPhrase(glossary, "was cheering")
+
+        assertTrue(composed.orEmpty().first().contains("animando"))
+        assertEquals(listOf("más educado que"), LessonGlossary.lookupPhrase(glossary, "politer than"))
+    }
+
+    @Test
     public fun `normaliza mayusculas y puntuacion de borde`() {
         assertEquals("hello", LessonGlossary.normalize("  ¡Hello!  "))
         assertEquals("good morning", LessonGlossary.normalize("«Good   morning»"))

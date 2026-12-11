@@ -3,10 +3,11 @@ package dev.linguago.core.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.linguago.core.domain.logic.LessonGlossary
 import dev.linguago.core.ui.feedback.FeedbackCue
 import dev.linguago.core.ui.feedback.LocalInteractionFeedback
 import dev.linguago.core.ui.theme.LinguaMotion
@@ -95,7 +97,10 @@ public fun PuzzleMatchBoard(
     result: Boolean? = null,
     onUnpair: (Int) -> Unit = {},
     lockMatchedPairs: Boolean = true,
+    glossary: Map<String, List<String>> = emptyMap(),
 ) {
+    fun translationsFor(word: String): List<String>? =
+        if (glossary.isEmpty()) null else LessonGlossary.lookupPhrase(glossary, word) ?: listOf(NO_TRANSLATION)
     val colors = MaterialTheme.colorScheme
     val extended = linguaExtendedColors()
     val feedback = LocalInteractionFeedback.current
@@ -161,6 +166,7 @@ public fun PuzzleMatchBoard(
                         selected = false,
                         enabled = enabled && !lockMatchedPairs && result == null,
                         onClick = { onUnpair(left) },
+                        translations = translationsFor(pair.left),
                         modifier =
                             Modifier
                                 .weight(1f)
@@ -176,6 +182,7 @@ public fun PuzzleMatchBoard(
                             onClick = {},
                             badge = rightPair.rightBadge,
                             detail = rightPair.rightDetail,
+                            translations = translationsFor(rightPair.right),
                             modifier =
                                 Modifier
                                     .weight(1f)
@@ -196,6 +203,7 @@ public fun PuzzleMatchBoard(
                         feedback.play(FeedbackCue.SELECT)
                         onSelectLeft(left)
                     },
+                    translations = translationsFor(pair.left),
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -278,6 +286,7 @@ public fun PuzzleMatchBoard(
                             onClick = { onMatchRight(right) },
                             badge = pair.rightBadge,
                             detail = pair.rightDetail,
+                            translations = translationsFor(pair.right),
                         )
                     }
                 }
@@ -312,6 +321,7 @@ private enum class PuzzleEdge {
 }
 
 private val PUZZLE_TAB_DP = 12.dp
+private const val NO_TRANSLATION = "Sin traducción en el glosario"
 private const val SHAKE_REPEATS = 2
 private const val SHAKE_AMPLITUDE_DP = 8f
 private const val SHAKE_STEP_MILLIS = 45
@@ -379,6 +389,7 @@ private class PuzzlePieceShape(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PuzzlePiece(
     label: String,
@@ -391,7 +402,10 @@ private fun PuzzlePiece(
     badge: String? = null,
     detail: String? = null,
     hovered: Boolean = false,
+    translations: List<String>? = null,
 ) {
+    val haptics = LocalHapticFeedback.current
+    var showTranslation by remember(label) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val extended = linguaExtendedColors()
     val shape = remember(edge) { PuzzlePieceShape(edge) }
@@ -434,8 +448,16 @@ private fun PuzzlePiece(
                 .clip(shape)
                 .background(background)
                 .border(2.dp, border, shape)
-                .clickable(enabled = enabled, onClick = onClick)
-                .semantics(mergeDescendants = true) {
+                .combinedClickable(
+                    enabled = enabled,
+                    onClick = onClick,
+                    onLongClick = {
+                        if (translations != null) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showTranslation = true
+                        }
+                    },
+                ).semantics(mergeDescendants = true) {
                     role = Role.Button
                     this.selected = selected
                     stateDescription = state
@@ -486,6 +508,15 @@ private fun PuzzlePiece(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+            )
+        }
+        if (translations != null) {
+            TranslationTooltip(
+                translations = translations,
+                visible = showTranslation,
+                onDismiss = { showTranslation = false },
+                term = label,
+                dismissible = true,
             )
         }
     }

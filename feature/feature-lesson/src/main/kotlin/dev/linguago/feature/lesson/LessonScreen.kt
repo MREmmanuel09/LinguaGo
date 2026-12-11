@@ -825,6 +825,7 @@ private fun Renderer(
                 instructions = "Une cada frase con su equivalente",
                 enabled = !uiState.answerLocked,
                 wrongPair = uiState.wrongPair,
+                glossary = uiState.glossary,
             )
         is Exercise.SemanticMatch ->
             PuzzleMatchBoard(
@@ -846,6 +847,7 @@ private fun Renderer(
                 instructions = exercise.instructions ?: "Empareja cada expresión con su equivalente",
                 enabled = !uiState.answerLocked,
                 wrongPair = uiState.wrongPair,
+                glossary = uiState.glossary,
             )
         is Exercise.ClozeDragDrop ->
             ClozeDragDropBoard(
@@ -1500,7 +1502,9 @@ private fun OptionsStep(
                 enabled = !answerLocked,
                 status = status,
                 onClick = { onPickOption(index) },
-                translations = LessonGlossary.lookup(glossary, option),
+                translations =
+                    LessonGlossary.lookupPhrase(glossary, option)
+                        ?: listOf("Sin traducción en el glosario"),
             )
         }
     }
@@ -1646,7 +1650,7 @@ private fun TokenBoard(
 }
 
 private fun LessonUiState.translationsFor(token: String): List<String> =
-    LessonGlossary.lookup(glossary, token) ?: listOf("Sin traducción en el glosario")
+    LessonGlossary.lookupPhrase(glossary, token) ?: listOf("Sin traducción en el glosario")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
