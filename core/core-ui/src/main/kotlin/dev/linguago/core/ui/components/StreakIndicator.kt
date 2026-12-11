@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.linguago.core.ui.theme.LinguaTokens
+import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
 
 /**
@@ -66,7 +66,7 @@ fun StreakIndicator(
                         scaleY = pulse
                     },
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            colorFilter = ColorFilter.tint(LinguaTokens.Warning),
+            colorFilter = ColorFilter.tint(linguaExtendedColors().semanticGold),
         )
         Text(
             text = days.toString(),

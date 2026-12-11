@@ -90,7 +90,7 @@ public fun HeartsCounter(
         Icon(
             painter = painterResource(LinguaIcons.HeartRes),
             contentDescription = null,
-            tint = if (clamped > 0) extended.heartRed else extended.heartEmpty,
+            tint = if (clamped > 0) extended.semanticCoral else extended.heartEmpty,
             modifier =
                 Modifier
                     .size(16.dp)
@@ -110,7 +110,7 @@ public fun HeartsCounter(
                 text = "+1 ❤️",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = extended.heartRed,
+                color = extended.semanticCoral,
             )
         }
     }

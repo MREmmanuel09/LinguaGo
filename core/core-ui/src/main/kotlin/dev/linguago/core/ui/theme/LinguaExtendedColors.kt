@@ -60,6 +60,14 @@ public data class LinguaExtendedColors(
     val feedbackErrorSurface: Color,
     /** Acento del feedback de error (borde superior e icono) (ADR-067). */
     val feedbackErrorEdge: Color,
+    /** Oro semántico: rachas, combos y XP (ADR-078). */
+    val semanticGold: Color,
+    /** Cian eléctrico: controles de audio y onda (ADR-078). */
+    val semanticCyan: Color,
+    /** Verde menta: aciertos y progreso (ADR-078). */
+    val semanticMint: Color,
+    /** Coral suave: errores y vidas (ADR-078). */
+    val semanticCoral: Color,
 )
 
 /** Paleta extendida del tema activo (ADR-026/ADR-037/ADR-055). */
@@ -91,6 +99,10 @@ public fun linguaExtendedColors(): LinguaExtendedColors {
             feedbackWarningEdge = Color(LinguaTokens.DARK_FEEDBACK_WARNING_EDGE_HEX),
             feedbackErrorSurface = Color(LinguaTokens.DARK_FEEDBACK_ERROR_SURFACE_HEX),
             feedbackErrorEdge = Color(LinguaTokens.DARK_FEEDBACK_ERROR_EDGE_HEX),
+            semanticGold = Color(LinguaTokens.DARK_SEMANTIC_GOLD_HEX),
+            semanticCyan = Color(LinguaTokens.DARK_SEMANTIC_CYAN_HEX),
+            semanticMint = Color(LinguaTokens.DARK_SEMANTIC_MINT_HEX),
+            semanticCoral = Color(LinguaTokens.DARK_SEMANTIC_CORAL_HEX),
         )
     } else {
         LinguaExtendedColors(
@@ -117,6 +129,10 @@ public fun linguaExtendedColors(): LinguaExtendedColors {
             feedbackWarningEdge = Color(LinguaTokens.FEEDBACK_WARNING_EDGE_HEX),
             feedbackErrorSurface = Color(LinguaTokens.FEEDBACK_ERROR_SURFACE_HEX),
             feedbackErrorEdge = Color(LinguaTokens.FEEDBACK_ERROR_EDGE_HEX),
+            semanticGold = Color(LinguaTokens.SEMANTIC_GOLD_HEX),
+            semanticCyan = Color(LinguaTokens.SEMANTIC_CYAN_HEX),
+            semanticMint = Color(LinguaTokens.SEMANTIC_MINT_HEX),
+            semanticCoral = Color(LinguaTokens.SEMANTIC_CORAL_HEX),
         )
     }
 }

@@ -18,6 +18,7 @@ import dev.linguago.core.domain.logic.FreeSpeakingFeedback
 import dev.linguago.core.domain.logic.FreeSpeakingHeuristicGrader
 import dev.linguago.core.domain.logic.RetryPolicy
 import dev.linguago.core.domain.logic.SpokenFreeResponse
+import dev.linguago.core.domain.logic.VocabularyExtractor
 import dev.linguago.core.domain.logic.withShuffledOptions
 import dev.linguago.core.domain.model.CourseId
 import dev.linguago.core.domain.model.DEFAULT_DAILY_XP_GOAL
@@ -211,6 +212,10 @@ data class ResultState(
     val streakDays: Int = 0,
     /** Tarjetas vencidas del curso al cerrar (puente al tab Repaso). */
     val dueReviews: Int = 0,
+    /** Racha máxima de aciertos de la sesión. */
+    val maxCombo: Int = 0,
+    /** Palabras practicadas que quedaron programadas para repaso espaciado. */
+    val reviewWords: List<String> = emptyList(),
 )
 
 /**
@@ -1588,6 +1593,7 @@ class LessonViewModel
                                     current.heartConsumedForExercise || consumed,
                                 result =
                                     current.result.copy(
+                                        maxCombo = maxOf(current.result.maxCombo, effects.nextCombo),
                                         earnedXp = LessonScoring.awardXp(current.result.earnedXp, awardXp),
                                         correctCount =
                                             current.result.correctCount + effects.correctDelta,
@@ -1707,6 +1713,7 @@ class LessonViewModel
                 var habitStreak: Int? = null
                 var habitXp: Int? = null
                 var habitDue: Int? = null
+                var reviewWords: List<String>? = null
                 if (passed) {
                     completeLessonUseCase(LessonId(lessonId), earnedXp, scorePercent)
                     session?.let { current ->
@@ -1723,6 +1730,18 @@ class LessonViewModel
                             .maxByOrNull { activity -> activity.epochDay }
                             ?.xpEarned ?: 0
                     habitDue = reviewRepository.observeDueCount(CourseId(courseId)).first()
+                    // Palabras de la lección que quedaron programadas en
+                    // word_progress para el repaso espaciado.
+                    reviewWords =
+                        session
+                            ?.let { current ->
+                                VocabularyExtractor
+                                    .fromLesson(current.lesson, current.course.toLanguage)
+                                    .map { pair -> pair.source.trim() }
+                                    .filter { word -> word.isNotBlank() }
+                                    .distinct()
+                                    .take(MAX_REVIEW_WORDS)
+                            }.orEmpty()
                 }
                 _uiState.update {
                     it.copy(
@@ -1739,6 +1758,7 @@ class LessonViewModel
                                 dailyXp = habitXp ?: it.result.dailyXp,
                                 dailyXpGoal = if (habitXp != null) DEFAULT_DAILY_XP_GOAL else it.result.dailyXpGoal,
                                 dueReviews = habitDue ?: it.result.dueReviews,
+                                reviewWords = reviewWords ?: it.result.reviewWords,
                                 showMistakeReview = false,
                                 score =
                                     LessonAnswerRules.score(
@@ -1814,5 +1834,6 @@ class LessonViewModel
             private const val VOICE_MUTE_MILLIS = 15 * 60_000L
             private const val CLOSE_MATCH_DELAY_MILLIS = 400L
             private const val AUTO_COMPLETE_PAIR_MILLIS = 300L
+            private const val MAX_REVIEW_WORDS = 12
         }
     }

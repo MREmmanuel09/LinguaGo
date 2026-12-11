@@ -57,6 +57,13 @@ object LinguaTokens {
     const val ON_CORAL_STRONG_HEX = 0xFFF6F2E9
     const val ON_INFO_FILL_HEX = 0xFFF6F2E9
 
+    // Tokens semánticos de alto contraste (ADR-078): oro para racha/combo/XP,
+    // cian para audio, menta para aciertos y coral para errores/vidas.
+    const val SEMANTIC_GOLD_HEX = 0xFFB7791F
+    const val SEMANTIC_CYAN_HEX = 0xFF0E7490
+    const val SEMANTIC_MINT_HEX = 0xFF15803D
+    const val SEMANTIC_CORAL_HEX = 0xFFB3413B
+
     // Feedback de ejercicio (ADR-067): superficie y acento por estado.
     const val FEEDBACK_SUCCESS_SURFACE_HEX = 0xFFE7F5EC
     const val FEEDBACK_SUCCESS_EDGE_HEX = 0xFF16A34A
@@ -74,6 +81,12 @@ object LinguaTokens {
     const val DARK_SHEET_WARM_HEX = 0xFF2A2118
     const val DARK_SHEET_TITLE_INK_HEX = 0xFFE8A87C
     const val DARK_ON_INFO_FILL_HEX = 0xFF14120E
+
+    // Semánticos en modo oscuro: acentos brillantes legibles sobre #0B0F0D.
+    const val DARK_SEMANTIC_GOLD_HEX = 0xFFFFD166
+    const val DARK_SEMANTIC_CYAN_HEX = 0xFF22D3EE
+    const val DARK_SEMANTIC_MINT_HEX = 0xFF4ADE80
+    const val DARK_SEMANTIC_CORAL_HEX = 0xFFFF8A80
 
     // Feedback en modo oscuro (#0B0F0D): tintes profundos con acentos vivos.
     const val DARK_FEEDBACK_SUCCESS_SURFACE_HEX = 0xFF0F291E

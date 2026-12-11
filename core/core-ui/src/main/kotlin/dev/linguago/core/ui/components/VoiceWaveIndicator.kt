@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
 import kotlin.math.PI
 import kotlin.math.sin
@@ -62,7 +63,7 @@ public fun VoiceWaveIndicator(
             ),
         label = "voiceWavePhase",
     )
-    val playedColor = MaterialTheme.colorScheme.primary
+    val playedColor = linguaExtendedColors().semanticCyan
     val pendingColor = MaterialTheme.colorScheme.outlineVariant
     val playedFraction = progress.coerceIn(0f, 1f)
 

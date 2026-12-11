@@ -29,10 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.linguago.core.domain.model.DEFAULT_DAILY_XP_GOAL
@@ -63,6 +65,8 @@ fun RewardSheet(
     dailyXp: Int? = null,
     dailyXpGoal: Int = DEFAULT_DAILY_XP_GOAL,
     dueReviewCount: Int = 0,
+    maxStreak: Int = 0,
+    reviewWords: List<String> = emptyList(),
 ) {
     val animations = rememberAnimationsEnabled()
     val counter = remember { Animatable(0f) }
@@ -116,7 +120,7 @@ fun RewardSheet(
                 Text(
                     text = "+${counter.value.roundToInt()} XP",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = linguaExtendedColors().semanticGold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -125,11 +129,16 @@ fun RewardSheet(
             }
             Spacer(Modifier.height(8.dp))
             if (percentage != null) {
-                ScoreTable(
-                    correct = correct ?: 0,
-                    incorrect = incorrect ?: 0,
+                SummaryMetrics(
                     percentage = percentage,
+                    maxStreak = maxStreak,
+                    correct = correct,
+                    incorrect = incorrect,
                 )
+                Spacer(Modifier.height(12.dp))
+            }
+            if (passed && reviewWords.isNotEmpty()) {
+                ReviewWordsCard(words = reviewWords)
                 Spacer(Modifier.height(12.dp))
             }
             if (passed && dailyXp != null) {
@@ -290,54 +299,115 @@ private fun NotPassedSummary() {
     }
 }
 
-/** Tabla de resultados sobre el primer intento de cada ejercicio (ADR-036). */
+/** Métricas principales del cierre: precisión, racha máxima y aciertos. */
 @Composable
-private fun ScoreTable(
-    correct: Int,
-    incorrect: Int,
-    percentage: Int,
+private fun SummaryMetrics(
+    percentage: Int?,
+    maxStreak: Int,
+    correct: Int?,
+    incorrect: Int?,
 ) {
+    val extended = linguaExtendedColors()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MetricCard(
+            label = "Precisión",
+            value = percentage?.let { value -> "$value %" } ?: "—",
+            color = extended.semanticMint,
+            modifier = Modifier.weight(1f),
+        )
+        MetricCard(
+            label = "Racha máx.",
+            value = maxStreak.toString(),
+            color = extended.semanticGold,
+            modifier = Modifier.weight(1f),
+        )
+        MetricCard(
+            label = "Aciertos",
+            value = (correct ?: 0).toString(),
+            color = extended.semanticMint,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    if (incorrect != null) {
+        Text(
+            text = "Errores u omisiones: $incorrect",
+            style = MaterialTheme.typography.labelSmall,
+            color = extended.semanticCoral,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun MetricCard(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = color,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Palabras de la sesión que quedaron programadas en el repaso espaciado. */
+@Composable
+private fun ReviewWordsCard(words: List<String>) {
+    val colors = MaterialTheme.colorScheme
+    val extended = linguaExtendedColors()
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .background(colors.surfaceVariant)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ScoreRow(label = "Aciertos", value = correct.toString())
-        ScoreRow(label = "Errores", value = incorrect.toString())
-        ScoreRow(label = "Nota final", value = "$percentage %", emphasized = true)
-    }
-}
-
-@Composable
-private fun ScoreRow(
-    label: String,
-    value: String,
-    emphasized: Boolean = false,
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Image(
+                painter = painterResource(LinguaIcons.CardsRes),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                colorFilter = ColorFilter.tint(extended.semanticCyan),
+            )
+            Text(
+                text = "Programado para repaso",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface,
+            )
+        }
         Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
+            text = words.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style =
-                if (emphasized) {
-                    MaterialTheme.typography.titleMedium
-                } else {
-                    MaterialTheme.typography.bodyMedium
-                },
-            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium,
-            color = if (emphasized) linguaExtendedColors().primaryInk else colors.onSurface,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

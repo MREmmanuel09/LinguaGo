@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,7 +23,6 @@ fun LinguaProgressBar(
     modifier: Modifier = Modifier,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
-    val colors = MaterialTheme.colorScheme
     val extended = linguaExtendedColors()
 
     Box(
@@ -42,7 +40,7 @@ fun LinguaProgressBar(
                     .fillMaxWidth(fraction = clamped.coerceAtLeast(0.02f))
                     .height(10.dp)
                     .clip(RoundedCornerShape(LinguaTokens.RADIUS_PILL_DP.dp))
-                    .background(colors.primary),
+                    .background(extended.semanticMint),
         )
     }
 }

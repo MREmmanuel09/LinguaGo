@@ -335,6 +335,8 @@ private fun LessonContent(
                 dailyXp = uiState.result.dailyXp,
                 dailyXpGoal = uiState.result.dailyXpGoal,
                 dueReviewCount = uiState.result.dueReviews,
+                maxStreak = uiState.result.maxCombo,
+                reviewWords = uiState.result.reviewWords,
                 modifier = modifier,
             )
         uiState.result.showMistakeReview ->
