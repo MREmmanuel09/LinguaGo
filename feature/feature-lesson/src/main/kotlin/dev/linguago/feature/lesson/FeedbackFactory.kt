@@ -27,6 +27,8 @@ internal data class FeedbackContext(
     val culturalNote: CulturalNote? = null,
     val softSuccess: String? = null,
     val grammarPoints: List<GrammarPoint> = emptyList(),
+    val speechTokens: List<SpeechTokenMatch> = emptyList(),
+    val speechAccuracyPercent: Int = 0,
 )
 
 /**
@@ -69,6 +71,8 @@ internal object FeedbackFactory {
                         ?.missingWords
                         .orEmpty(),
                 softSuccess = softSuccess,
+                speechTokens = speechTokens,
+                speechAccuracyPercent = speechAccuracyPercent,
                 nearMissSecondChance = nearMissSecondChance,
                 nearMissHint =
                     if (nearMissSecondChance) {

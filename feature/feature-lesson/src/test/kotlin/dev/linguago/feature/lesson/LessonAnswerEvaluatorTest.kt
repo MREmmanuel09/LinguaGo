@@ -3,6 +3,7 @@ package dev.linguago.feature.lesson
 import dev.linguago.core.domain.model.Exercise
 import dev.linguago.core.domain.model.ExerciseId
 import dev.linguago.core.domain.usecase.ExerciseAnswer
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,5 +74,41 @@ class LessonAnswerEvaluatorTest {
             )
 
         assertFalse(assessment.shouldConsumeHeart)
+    }
+
+    @Test
+    fun `normaliza contracciones en la alineacion`() {
+        val alignment =
+            VoiceRepeatRules.alignment(
+                recognized = "I am happy and we are here",
+                target = "I'm happy and we're here",
+            )
+
+        assertTrue(alignment.tokens.all { token -> token.status == SpeechMatchStatus.MATCHED })
+        assertEquals(1f, alignment.accuracy, 0f)
+    }
+
+    @Test
+    fun `marca como faltante la palabra omitida`() {
+        val alignment =
+            VoiceRepeatRules.alignment(
+                recognized = "we were waiting outside when the band started",
+                target = "We were waiting outside when the band started playing",
+            )
+
+        assertEquals(9, alignment.total)
+        assertEquals(SpeechMatchStatus.MISSING, alignment.tokens.last().status)
+        assertFalse(alignment.tokens.dropLast(1).any { token -> token.status == SpeechMatchStatus.MISSING })
+    }
+
+    @Test
+    fun `marca aproximada una coincidencia fonetica`() {
+        val alignment =
+            VoiceRepeatRules.alignment(
+                recognized = "the series that you recomended is gripping",
+                target = "the series that you recommended is gripping",
+            )
+
+        assertEquals(SpeechMatchStatus.APPROXIMATE, alignment.tokens[4].status)
     }
 }

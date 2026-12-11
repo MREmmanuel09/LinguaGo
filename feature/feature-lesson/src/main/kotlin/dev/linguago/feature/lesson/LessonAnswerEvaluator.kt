@@ -14,6 +14,8 @@ internal data class AnswerAssessment(
     val firstVoiceAttempt: Boolean,
     val nearMissCandidate: Boolean,
     val shouldConsumeHeart: Boolean,
+    /** Alineación palabra por palabra de la repetición oral (verde/ámbar/rojo). */
+    val voiceAlignment: SpeechAlignment? = null,
 )
 
 /**
@@ -71,6 +73,12 @@ internal object LessonAnswerEvaluator {
                 !nearMissCandidate &&
                 RetryPolicy.shouldRequestHeartConsumption(consumeHeart, heartConsumed)
         return AnswerAssessment(
+            voiceAlignment =
+                if (voiceRepeat != null && exercise is Exercise.SpeakRepeat && answer is ExerciseAnswer.SpokenText) {
+                    VoiceRepeatRules.alignment(answer.transcript, exercise.targetPhrase)
+                } else {
+                    null
+                },
             dictation = dictation,
             voiceRepeat = voiceRepeat,
             comparison = comparison,

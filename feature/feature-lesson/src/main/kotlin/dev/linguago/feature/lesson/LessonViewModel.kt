@@ -87,6 +87,10 @@ data class ExerciseFeedback(
     val speechTarget: String? = null,
     /** Palabras de la frase objetivo que Vosk no reconoció. */
     val missingSpeechWords: List<String> = emptyList(),
+    /** Frase objetivo alineada palabra por palabra (verde/ámbar/rojo). */
+    val speechTokens: List<SpeechTokenMatch> = emptyList(),
+    /** Precisión de la repetición oral (0..100). */
+    val speechAccuracyPercent: Int = 0,
 )
 
 /** Forma de responder la producción oral (ADR-071). */
@@ -1541,6 +1545,9 @@ class LessonViewModel
                                             spokenTranscript = spokenTranscript,
                                             speechTarget = speechTarget,
                                             missingSpeechWords = missingSpeechWords,
+                                            speechTokens = assessment.voiceAlignment?.tokens.orEmpty(),
+                                            speechAccuracyPercent =
+                                                ((assessment.voiceAlignment?.accuracy ?: 0f) * 100).roundToInt(),
                                             culturalNote = cultural,
                                             softSuccess = softSuccessMessage,
                                             grammarPoints = session?.lesson?.grammarPoints.orEmpty(),

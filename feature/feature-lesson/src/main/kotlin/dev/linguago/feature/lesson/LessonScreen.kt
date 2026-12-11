@@ -1014,7 +1014,8 @@ private fun FeedbackPanel(
         VoiceRetryPanel(
             hint = feedback.diagnostic,
             target = feedback.speechTarget,
-            missingWords = feedback.missingSpeechWords,
+            tokens = feedback.speechTokens,
+            accuracyPercent = feedback.speechAccuracyPercent,
             onRetry = onRetry,
             onContinue = onAdvance,
         )
@@ -1200,27 +1201,28 @@ private fun PronunciationTipPanel(
 }
 
 /**
- * Frase objetivo con las palabras que Vosk no reconoció resaltadas entre
- * corchetes (negrita + tinta de aviso) para saber dónde enfatizar.
+ * Frase objetivo coloreada palabra por palabra: verde exacta, ámbar
+ * aproximada y rojo no reconocida (ADR-077).
  */
 @Composable
-private fun missingWordsPhrase(
+private fun speechTokensPhrase(
+    tokens: List<SpeechTokenMatch>,
     target: String,
-    missingWords: List<String>,
 ): AnnotatedString {
-    val highlight = linguaExtendedColors().warningInk
-    val missingKeys = missingWords.map { word -> word.lowercase() }.toSet()
+    val colors = MaterialTheme.colorScheme
+    val extended = linguaExtendedColors()
+    if (tokens.isEmpty()) return AnnotatedString(target)
     return buildAnnotatedString {
-        target.split(' ').forEachIndexed { index, word ->
+        tokens.forEachIndexed { index, token ->
             if (index > 0) append(' ')
-            val key = word.lowercase().trim('.', ',', '?', '!', '¿', '¡', ';', ':')
-            if (key in missingKeys) {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = highlight)) {
-                    append("[$word]")
+            val color =
+                when (token.status) {
+                    SpeechMatchStatus.MATCHED -> colors.primary
+                    SpeechMatchStatus.APPROXIMATE -> extended.warningInk
+                    SpeechMatchStatus.MISSING -> extended.destructiveInk
                 }
-            } else {
-                append(word)
-            }
+            val weight = if (token.status == SpeechMatchStatus.MISSING) FontWeight.Bold else FontWeight.SemiBold
+            withStyle(SpanStyle(color = color, fontWeight = weight)) { append(token.word) }
         }
     }
 }
@@ -1234,7 +1236,8 @@ private fun missingWordsPhrase(
 private fun VoiceRetryPanel(
     hint: String?,
     target: String?,
-    missingWords: List<String>,
+    tokens: List<SpeechTokenMatch>,
+    accuracyPercent: Int,
     onRetry: () -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1263,11 +1266,16 @@ private fun VoiceRetryPanel(
         )
         target?.let { phrase ->
             Text(
-                text = missingWordsPhrase(phrase, missingWords),
+                text = speechTokensPhrase(tokens, phrase),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
+        Text(
+            text = "Precisión: $accuracyPercent% · Mínimo: ${(VoiceRepeatRules.ACCEPT_RATIO * 100).roundToInt()}%",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         hint?.let { detail ->
             Text(
                 text = detail,

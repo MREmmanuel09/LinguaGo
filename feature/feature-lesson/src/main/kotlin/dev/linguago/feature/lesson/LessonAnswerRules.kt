@@ -15,6 +15,37 @@ public data class PronunciationTip(
     public val missingWords: List<String>,
 )
 
+/** Estado visual de una palabra objetivo frente a lo reconocido (ADR-077). */
+public enum class SpeechMatchStatus {
+    /** Coincidencia exacta (verde). */
+    MATCHED,
+
+    /** Coincidencia fonética aproximada (ámbar). */
+    APPROXIMATE,
+
+    /** El STT no la reconoció (rojo). */
+    MISSING,
+}
+
+/** Palabra de la frase objetivo alineada con la transcripción. */
+public data class SpeechTokenMatch(
+    public val word: String,
+    public val status: SpeechMatchStatus,
+)
+
+/** Alineación inmutable palabra por palabra de la frase objetivo. */
+public data class SpeechAlignment(
+    public val tokens: List<SpeechTokenMatch>,
+) {
+    /** Palabras con coincidencia exacta o aproximada. */
+    public val matched: Int get() = tokens.count { token -> token.status != SpeechMatchStatus.MISSING }
+
+    public val total: Int get() = tokens.size
+
+    /** Precisión 0..1 sobre la frase objetivo. */
+    public val accuracy: Float get() = if (total == 0) 0f else matched.toFloat() / total
+}
+
 /** Resultado de «Escucha y repite» en tres niveles de tolerancia. */
 public sealed interface VoiceRepeatEvaluation {
     /** Coincidencia alta (≥ 90 %): acierto pleno. */
@@ -72,6 +103,38 @@ public object VoiceRepeatRules {
             .split(' ')
             .flatMap { token -> CONTRACTIONS[token]?.split(' ') ?: listOf(token) }
             .filter { token -> token.isNotEmpty() }
+
+    /**
+     * Alineación visual de [target] contra [recognized] con el MISMO
+     * emparejado por multiset y tolerancia fonética que la evaluación: exacta
+     * → MATCHED, aproximada → APPROXIMATE, sin pareja → MISSING.
+     */
+    public fun alignment(
+        recognized: String,
+        target: String,
+    ): SpeechAlignment {
+        val expected = words(target)
+        val heard = words(recognized)
+        val used = BooleanArray(heard.size)
+        val tokens =
+            expected.map { word ->
+                val index = heard.indices.firstOrNull { index -> !used[index] && matches(word, heard[index]) }
+                when {
+                    index == null -> SpeechTokenMatch(word, SpeechMatchStatus.MISSING)
+                    else -> {
+                        used[index] = true
+                        val status =
+                            if (heard[index] == word) {
+                                SpeechMatchStatus.MATCHED
+                            } else {
+                                SpeechMatchStatus.APPROXIMATE
+                            }
+                        SpeechTokenMatch(word, status)
+                    }
+                }
+            }
+        return SpeechAlignment(tokens)
+    }
 
     /**
      * Palabras de [target] que el reconocedor no dijo: alineación por multiset
