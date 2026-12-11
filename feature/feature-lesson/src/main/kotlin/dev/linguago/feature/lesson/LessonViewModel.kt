@@ -1348,62 +1348,29 @@ class LessonViewModel
             if (state.feedback != null || state.answerLocked || state.submitting) return
             val exercise = state.exercises.getOrNull(state.index) ?: return
             val correction = state.correctingMistakes
-            // Dictado (ListenType): tres niveles con tolerancia a erratas de
-            // dedo. Una advertencia de ortografía cuenta como aprobado y no
-            // pide corazón.
-            val dictation =
-                if (exercise is Exercise.ListenType && answer is ExerciseAnswer.TypedText) {
-                    DictationRules.evaluate(answer.text, exercise.transcription)
-                } else {
-                    null
-                }
-            val dictationApproved =
-                dictation is DictationEvaluation.Exact ||
-                    dictation is DictationEvaluation.AcceptedWithTypoWarning
-            // «Escucha y repite»: 90 %+ acierto, 75-89 % aprobado con consejo de
-            // pronunciación; por debajo, segunda oportunidad y luego fallo.
-            val voiceRepeat =
-                if (exercise is Exercise.SpeakRepeat && answer is ExerciseAnswer.SpokenText) {
-                    VoiceRepeatRules.evaluate(answer.transcript, exercise.targetPhrase)
-                } else {
-                    null
-                }
-            val voiceApproved =
-                voiceRepeat is VoiceRepeatEvaluation.Exact ||
-                    voiceRepeat is VoiceRepeatEvaluation.AcceptedWithPronunciationTip
-            // Segunda oportunidad gratuita en voz: el primer fallo de SpeakRepeat
-            // no cuesta corazón; se avisa y la UI ofrece reintentar.
-            val firstVoiceAttempt =
-                exercise is Exercise.SpeakRepeat &&
-                    answer is ExerciseAnswer.SpokenText &&
-                    !skipped &&
-                    !correction &&
-                    state.retryCount == 0
-            // Segundo intento cuando la respuesta escrita quedó cerca (≥ 70 %):
-            // no cuesta corazón y conserva fichas/texto para editar lo fallado.
-            val comparison =
-                if (skipped || correction) null else LessonAnswerRules.compare(exercise, answer)
-            val nearMissCandidate = LessonAnswerRules.isNearMiss(comparison, state.retryCount)
-            val shouldConsumeHeart =
-                !correction &&
-                    !dictationApproved &&
-                    !voiceApproved &&
-                    !firstVoiceAttempt &&
-                    !nearMissCandidate &&
-                    RetryPolicy.shouldRequestHeartConsumption(consumeHeart, state.heartConsumedForExercise)
+            val assessment =
+                LessonAnswerEvaluator.assess(
+                    exercise = exercise,
+                    answer = answer,
+                    correction = correction,
+                    skipped = skipped,
+                    retryCount = state.retryCount,
+                    heartConsumed = state.heartConsumedForExercise,
+                    consumeHeart = consumeHeart,
+                )
             _uiState.update { it.copy(submitting = true, answerLocked = true) }
             viewModelScope.launch {
-                when (val result = registerAnswerUseCase(exercise, answer, grammarPoints, shouldConsumeHeart)) {
+                when (val result = registerAnswerUseCase(exercise, answer, grammarPoints, assessment.shouldConsumeHeart)) {
                     is Result.Success -> {
                         val outcome = result.value
                         val grading = outcome.grading
                         // Las tolerancias (dictado, voz) y el override de
                         // producción oral mandan sobre el veredicto binario.
                         val isCorrect =
-                            correctOverride ?: (grading.isCorrect || dictationApproved || voiceApproved)
+                            correctOverride ?: (grading.isCorrect || assessment.dictationApproved || assessment.voiceApproved)
                         // Si la tolerancia fonética ya aprobó, no hay reintento.
-                        val voiceSecondChance = firstVoiceAttempt && !isCorrect
-                        val nearMissSecondChance = nearMissCandidate && !isCorrect
+                        val voiceSecondChance = assessment.firstVoiceAttempt && !isCorrect
+                        val nearMissSecondChance = assessment.nearMissCandidate && !isCorrect
                         // Frase objetivo y palabras no reconocidas del aviso de voz.
                         val speakRepeatTarget = (exercise as? Exercise.SpeakRepeat)?.targetPhrase
                         val spokenTranscript = (answer as? ExerciseAnswer.SpokenText)?.transcript.orEmpty()
@@ -1431,7 +1398,7 @@ class LessonViewModel
                             } else {
                                 gradedExercises.add(exercise.id.value)
                             }
-                        val consumed = shouldConsumeHeart && !isCorrect
+                        val consumed = assessment.shouldConsumeHeart && !isCorrect
                         if (consumed && !correction) {
                             sessionHearts = (sessionHearts - 1).coerceAtLeast(0)
                         }
@@ -1476,16 +1443,23 @@ class LessonViewModel
                                         diagnostic =
                                             when {
                                                 skipped -> null
-                                                voiceSecondChance -> voiceRetryHint(exercise, answer)
+                                                voiceSecondChance ->
+                                                    (exercise as? Exercise.SpeakRepeat)
+                                                        ?.let { target ->
+                                                            voiceRetryHint(
+                                                                target,
+                                                                ExerciseAnswer.SpokenText(spokenTranscript),
+                                                            )
+                                                        }
                                                 nearMissSecondChance -> null
-                                                dictationApproved -> null
+                                                assessment.dictationApproved -> null
                                                 else -> {
                                                     val dynamic =
-                                                        comparison
+                                                        assessment.comparison
                                                             ?.let { LessonAnswerRules.describeMismatch(it) }
                                                             .orEmpty()
                                                     val static = grading.diagnosticFeedback
-                                                    val userText = comparison?.userTokens?.joinToString(" ") ?: ""
+                                                    val userText = assessment.comparison?.userTokens?.joinToString(" ") ?: ""
                                                     when {
                                                         dynamic.isNotEmpty() -> dynamic
                                                         static == null -> null
@@ -1514,14 +1488,14 @@ class LessonViewModel
                                         retryAvailable = canRetry || nearMissSecondChance,
                                         nearMiss =
                                             (grading.nearMiss || voiceSecondChance) &&
-                                                !dictationApproved &&
-                                                !voiceApproved,
+                                                !assessment.dictationApproved &&
+                                                !assessment.voiceApproved,
                                         skipped = skipped,
                                         voiceSecondChance = voiceSecondChance,
                                         speechTarget = speechTarget,
                                         missingSpeechWords = missingSpeechWords,
                                         pronunciationTip =
-                                            (voiceRepeat as? VoiceRepeatEvaluation.AcceptedWithPronunciationTip)
+                                            (assessment.voiceRepeat as? VoiceRepeatEvaluation.AcceptedWithPronunciationTip)
                                                 ?.tip
                                                 ?.missingWords
                                                 .orEmpty(),
@@ -1529,12 +1503,12 @@ class LessonViewModel
                                         nearMissSecondChance = nearMissSecondChance,
                                         nearMissHint =
                                             if (nearMissSecondChance) {
-                                                comparison?.let { LessonAnswerRules.describeMismatch(it) }
+                                                assessment.comparison?.let { LessonAnswerRules.describeMismatch(it) }
                                             } else {
                                                 null
                                             },
                                         dictationCorrections =
-                                            (dictation as? DictationEvaluation.AcceptedWithTypoWarning)
+                                            (assessment.dictation as? DictationEvaluation.AcceptedWithTypoWarning)
                                                 ?.corrections
                                                 .orEmpty(),
                                     ),
@@ -1575,7 +1549,7 @@ class LessonViewModel
                                     if (isCorrect || skipped) {
                                         emptySet()
                                     } else {
-                                        comparison
+                                        assessment.comparison
                                             ?.wrongUserIndexes
                                             ?.mapNotNull { index -> current.chosenTokens.getOrNull(index)?.id }
                                             ?.toSet()
