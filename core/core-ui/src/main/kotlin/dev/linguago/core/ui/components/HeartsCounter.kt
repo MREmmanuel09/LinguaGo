@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,8 +64,11 @@ public fun HeartsCounter(
         beat.animateTo(targetValue = 1f, animationSpec = LinguaMotion.SpringSnappy)
     }
 
+    // Último pulso ya animado: evita repetir el badge al recomponer o rotar.
+    var lastRecoveredPulse by rememberSaveable { mutableStateOf(recoveredPulse) }
     LaunchedEffect(recoveredPulse) {
-        if (recoveredPulse <= 0) return@LaunchedEffect
+        if (recoveredPulse <= 0 || recoveredPulse == lastRecoveredPulse) return@LaunchedEffect
+        lastRecoveredPulse = recoveredPulse
         showRecoveryBadge = true
         if (animations) {
             recovery.snapTo(1.45f)

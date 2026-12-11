@@ -6,6 +6,23 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.9.1] - 2026-12-10
+
+### Corregido
+
+- **Reintentar en ejercicios de audio:** el sheet de feedback vuelve a
+  ofrecer el segundo intento sin otro coste de corazón (ADR-030); se había
+  perdido al simplificar el panel.
+- **Segunda oportunidad de voz:** no se muestra si la tolerancia fonética ya
+  aprobó la repetición.
+- **Reinicio de lección:** limpia combo, pulso de corazón y par erróneo antes
+  de empezar de nuevo.
+- **Fichas de «Completa la frase»:** la ficha arrastrada se dibuja por encima
+  del resto.
+- **Parejas:** no se puede emparejar durante el flash de error (el despeje
+  diferido ya no borra una selección nueva).
+- **Badge de corazón:** el `+1 ❤️` no se repite al recomponer o rotar.
+
 ## [3.9.0] - 2026-12-10
 
 ### Añadido

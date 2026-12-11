@@ -263,6 +263,35 @@ class SpeechCaptureTest {
     }
 
     @Test
+    fun `el pre-buffer conserva el orden aunque el anillo de la vuelta`() {
+        val clock = FakeClock()
+        var counter = 0
+        val source =
+            FakeSource(clock) { buffer ->
+                counter++
+                val length = fillConstant(buffer, 3277)
+                buffer[0] = counter.toByte()
+                length
+            }
+        val recognizer = FakeRecognizer()
+        val speechCapture =
+            SpeechCapture(
+                createSource = { source },
+                createRecognizer = { recognizer },
+                nanoTime = clock::nanoTime,
+                maxCaptureNanos = 7 * CHUNK_NANOS,
+                minCaptureNanos = 0L,
+                endpointGraceNanos = 0L,
+                preRollChunks = 2,
+            )
+
+        collectUpdates(speechCapture)
+
+        // Con 2 slots el anillo da la vuelta varias veces sin perder ni desordenar.
+        assertEquals((1..7).toList(), recognizer.acceptedFirstBytes)
+    }
+
+    @Test
     fun `la toma larga acumula segmentos tras una pausa`() {
         val clock = FakeClock()
         val source = FakeSource(clock) { buffer -> fillConstant(buffer, 3277) }
