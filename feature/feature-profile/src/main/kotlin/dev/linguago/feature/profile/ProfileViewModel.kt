@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -110,7 +111,7 @@ public class ProfileViewModel
                     level = ProfileStats.levelFor(streak.totalXp),
                     xpIntoLevel = ProfileStats.xpIntoLevelFor(streak.totalXp),
                 )
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProfileUiState())
+            }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
 
         init {
             viewModelScope.launch {
