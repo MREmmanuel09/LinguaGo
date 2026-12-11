@@ -73,17 +73,38 @@ public object VoiceRepeatRules {
             .flatMap { token -> CONTRACTIONS[token]?.split(' ') ?: listOf(token) }
             .filter { token -> token.isNotEmpty() }
 
-    /** Empareja cada palabra esperada con una reconocida libre y devuelve faltantes. */
+    /**
+     * Palabras de [target] que el reconocedor no dijo: alineación por multiset
+     * con tolerancia fonética. Garantiza que ninguna palabra realmente
+     * presente en [recognized] se liste como faltante.
+     */
+    public fun findMissingSpeechWords(
+        recognized: String,
+        target: String,
+    ): List<String> = missing(words(target), words(recognized))
+
+    /** Empareja cada palabra esperada con una reconocida libre. */
+    private fun missing(
+        expected: List<String>,
+        heard: List<String>,
+    ): List<String> {
+        val used = BooleanArray(heard.size)
+        return expected.filter { word ->
+            val index = heard.indices.firstOrNull { index -> !used[index] && matches(word, heard[index]) }
+            if (index != null) {
+                used[index] = true
+                false
+            } else {
+                true
+            }
+        }
+    }
+
     private fun compare(
         expected: List<String>,
         heard: List<String>,
     ): Pair<Int, List<String>> {
-        val used = BooleanArray(heard.size)
-        val missing = mutableListOf<String>()
-        expected.forEach { word ->
-            val index = heard.indices.firstOrNull { index -> !used[index] && matches(word, heard[index]) }
-            if (index != null) used[index] = true else missing += word
-        }
+        val missing = missing(expected, heard)
         return (expected.size - missing.size) to missing
     }
 

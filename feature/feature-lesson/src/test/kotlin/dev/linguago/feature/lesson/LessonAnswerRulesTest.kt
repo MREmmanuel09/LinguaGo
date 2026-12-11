@@ -247,6 +247,31 @@ class LessonAnswerRulesTest {
         )
     }
 
+    @Test
+    fun `una palabra reconocida nunca aparece como faltante`() {
+        val target = "We were waiting outside when the band started playing"
+        val recognized = "we were waiting outside when the band started"
+
+        val missing = VoiceRepeatRules.findMissingSpeechWords(recognized, target)
+
+        assertEquals(listOf("playing"), missing)
+        assertFalse("outside" in missing)
+        assertTrue(
+            VoiceRepeatRules.evaluate(recognized, target) is VoiceRepeatEvaluation.AcceptedWithPronunciationTip,
+        )
+    }
+
+    @Test
+    fun `siete de ocho palabras aprueba con el ochenta y siete y medio por ciento`() {
+        val target = "we were outside when the band started playing"
+        val recognized = "we were outside when the band started"
+
+        assertEquals(0.875f, VoiceRepeatRules.similarity(recognized, target), 0.001f)
+        assertTrue(
+            VoiceRepeatRules.evaluate(recognized, target) is VoiceRepeatEvaluation.AcceptedWithPronunciationTip,
+        )
+    }
+
     // --- Producción oral libre: aprobación calibrada ---
 
     @Test

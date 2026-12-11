@@ -60,6 +60,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -1011,6 +1012,8 @@ private fun FeedbackPanel(
     if (feedback.voiceSecondChance) {
         VoiceRetryPanel(
             hint = feedback.diagnostic,
+            target = feedback.speechTarget,
+            missingWords = feedback.missingSpeechWords,
             onRetry = onRetry,
             onContinue = onAdvance,
         )
@@ -1194,6 +1197,32 @@ private fun PronunciationTipPanel(
 }
 
 /**
+ * Frase objetivo con las palabras que Vosk no reconoció resaltadas entre
+ * corchetes (negrita + tinta de aviso) para saber dónde enfatizar.
+ */
+@Composable
+private fun missingWordsPhrase(
+    target: String,
+    missingWords: List<String>,
+): AnnotatedString {
+    val highlight = linguaExtendedColors().warningInk
+    val missingKeys = missingWords.map { word -> word.lowercase() }.toSet()
+    return buildAnnotatedString {
+        target.split(' ').forEachIndexed { index, word ->
+            if (index > 0) append(' ')
+            val key = word.lowercase().trim('.', ',', '?', '!', '¿', '¡', ';', ':')
+            if (key in missingKeys) {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = highlight)) {
+                    append("[$word]")
+                }
+            } else {
+                append(word)
+            }
+        }
+    }
+}
+
+/**
  * Primer fallo de voz (segunda oportunidad gratuita): aviso suave con lo
  * reconocido/faltante, «Reintentar» como acción primaria y salida explícita
  * de que continuar aplica la penalización estándar.
@@ -1201,6 +1230,8 @@ private fun PronunciationTipPanel(
 @Composable
 private fun VoiceRetryPanel(
     hint: String?,
+    target: String?,
+    missingWords: List<String>,
     onRetry: () -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1227,6 +1258,13 @@ private fun VoiceRetryPanel(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
+        target?.let { phrase ->
+            Text(
+                text = missingWordsPhrase(phrase, missingWords),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
         hint?.let { detail ->
             Text(
                 text = detail,

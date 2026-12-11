@@ -83,6 +83,10 @@ data class ExerciseFeedback(
     val nearMissSecondChance: Boolean = false,
     /** Pista concreta de lo que hay que corregir (sin revelar la frase). */
     val nearMissHint: String? = null,
+    /** Frase objetivo de la repetición (para resaltar lo que faltó). */
+    val speechTarget: String? = null,
+    /** Palabras de la frase objetivo que Vosk no reconoció. */
+    val missingSpeechWords: List<String> = emptyList(),
 )
 
 /** Forma de responder la producción oral (ADR-071). */
@@ -1538,6 +1542,21 @@ class LessonViewModel
                                                 !voiceApproved,
                                         skipped = skipped,
                                         voiceSecondChance = voiceSecondChance,
+                                        speechTarget =
+                                            if (voiceSecondChance) {
+                                                (exercise as? Exercise.SpeakRepeat)?.targetPhrase
+                                            } else {
+                                                null
+                                            },
+                                        missingSpeechWords =
+                                            if (voiceSecondChance && exercise is Exercise.SpeakRepeat) {
+                                                VoiceRepeatRules.findMissingSpeechWords(
+                                                    answer.transcript,
+                                                    exercise.targetPhrase,
+                                                )
+                                            } else {
+                                                emptyList()
+                                            },
                                         pronunciationTip =
                                             (voiceRepeat as? VoiceRepeatEvaluation.AcceptedWithPronunciationTip)
                                                 ?.tip
@@ -1659,13 +1678,7 @@ class LessonViewModel
             answer: ExerciseAnswer.SpokenText,
         ): String {
             val recognized = answer.transcript.trim()
-            val recognizedWords =
-                DictationRules.normalize(recognized).split(' ').filter { word -> word.isNotBlank() }
-            val missing =
-                DictationRules
-                    .normalize(exercise.targetPhrase)
-                    .split(' ')
-                    .filter { word -> word.isNotBlank() && word !in recognizedWords }
+            val missing = VoiceRepeatRules.findMissingSpeechWords(recognized, exercise.targetPhrase)
             val parts = mutableListOf<String>()
             parts += if (recognized.isBlank()) "No reconocí nada" else "Reconocí: «$recognized»"
             if (missing.isNotEmpty()) parts += "Falta: ${missing.joinToString(" ")}"
