@@ -803,7 +803,8 @@ class LessonViewModel
             right: Int,
         ) {
             val state = _uiState.value
-            if (state.answerLocked || state.matched.containsKey(left) || state.matched.containsValue(right)) return
+            if (state.answerLocked || state.wrongPair != null) return
+            if (state.matched.containsKey(left) || state.matched.containsValue(right)) return
             if (left == right) {
                 _uiState.update {
                     it.copy(
@@ -1435,7 +1436,8 @@ class LessonViewModel
                         // producción oral mandan sobre el veredicto binario.
                         val isCorrect =
                             correctOverride ?: (grading.isCorrect || dictationApproved || voiceApproved)
-                        val voiceSecondChance = firstVoiceAttempt && !grading.isCorrect
+                        // Si la tolerancia fonética ya aprobó, no hay reintento.
+                        val voiceSecondChance = firstVoiceAttempt && !isCorrect
                         val nearMissSecondChance = nearMissCandidate && !isCorrect
                         val correctedNow = correction && isCorrect && correctedMistakes.add(exercise.id.value)
                         // Un solo reintento por ejercicio en la revisión: si
@@ -1844,6 +1846,9 @@ class LessonViewModel
                     mistakesCorrected = 0,
                     passed = true,
                     accuracy = 0f,
+                    combo = 0,
+                    heartRecoveredPulse = 0,
+                    wrongPair = null,
                 )
             }
             viewModelScope.launch {

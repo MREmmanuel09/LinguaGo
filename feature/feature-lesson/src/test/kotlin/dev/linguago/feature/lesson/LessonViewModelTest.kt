@@ -812,6 +812,38 @@ class LessonViewModelTest {
             selfAssessmentCriteria = listOf("Fluidez", "Vocabulario", "Ideas conectadas"),
         )
 
+    @Test
+    fun `un ejercicio de audio fallado ofrece reintento`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel =
+            viewModel(
+                lesson =
+                    lessonWith(
+                        Exercise.ListenChoose(
+                            id = ExerciseId("a1"),
+                            options = listOf("uno", "dos"),
+                            correctIndex = 0,
+                            audioText = "one",
+                        ),
+                    ),
+                hearts = hearts,
+                stt = stt,
+            )
+
+        viewModel.pickOption(1)
+        viewModel.submitSelection()
+
+        val feedback = viewModel.uiState.value.feedback
+        assertNotNull(feedback)
+        assertTrue(feedback?.retryAvailable == true)
+
+        viewModel.retry()
+
+        assertNull(viewModel.uiState.value.feedback)
+        assertFalse(viewModel.uiState.value.answerLocked)
+    }
+
     private fun multipleChoice(id: String): Exercise.MultipleChoice =
         Exercise.MultipleChoice(
             id = ExerciseId(id),

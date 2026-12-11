@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +64,8 @@ public fun FeedbackSheet(
     successExplanation: String? = null,
     correctAnswer: String? = null,
     glossary: Map<String, List<String>> = emptyMap(),
+    retryAvailable: Boolean = false,
+    onRetry: () -> Unit = {},
     onContinue: () -> Unit,
 ) {
     val extended = linguaExtendedColors()
@@ -191,6 +195,16 @@ public fun FeedbackSheet(
                 onClick = onContinue,
                 modifier = Modifier.fillMaxWidth(),
             )
+            // Máximo dos controles: continuar y, si el ejercicio admite un
+            // segundo intento sin otra penalización (ADR-030), reintentar.
+            if (retryAvailable) {
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(text = "Reintentar")
+                }
+            }
         }
     }
 }

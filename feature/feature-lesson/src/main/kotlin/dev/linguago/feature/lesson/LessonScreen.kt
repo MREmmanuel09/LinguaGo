@@ -1066,6 +1066,8 @@ private fun FeedbackPanel(
         successExplanation = feedback.successExplanation,
         correctAnswer = feedback.correctAnswer?.displayText(),
         glossary = glossary,
+        retryAvailable = feedback.retryAvailable,
+        onRetry = onRetry,
         onContinue = onAdvance,
     )
 }
