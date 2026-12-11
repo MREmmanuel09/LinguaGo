@@ -163,6 +163,68 @@ public class PlacementTest {
         assertEquals(setOf("MultipleChoice", "ListenChoose", "ListenType"), types)
     }
 
+    @Test
+    public fun `los distractores no mezclan niveles cefr`() {
+        val course =
+            course(
+                listOf(
+                    CefrLevel.A1 to
+                        listOf(
+                            listOf(
+                                Exercise.MultipleChoice(
+                                    id = ExerciseId("a1-short"),
+                                    question = "Elige",
+                                    options = listOf("he"),
+                                    correctIndex = 0,
+                                ),
+                            ),
+                            listOf(
+                                Exercise.MultipleChoice(
+                                    id = ExerciseId("a1-other"),
+                                    question = "Elige",
+                                    options = listOf("she", "we were", "the cat"),
+                                    correctIndex = 0,
+                                ),
+                            ),
+                        ),
+                    CefrLevel.C2 to
+                        listOf(
+                            listOf(
+                                Exercise.MultipleChoice(
+                                    id = ExerciseId("c2-long"),
+                                    question = "Elige",
+                                    options =
+                                        listOf(
+                                            "Notwithstanding the aforementioned considerations, the committee resolved to proceed.",
+                                        ),
+                                    correctIndex = 0,
+                                ),
+                            ),
+                        ),
+                ),
+            )
+
+        val exam = PlacementExamGenerator.generate(course, questionsPerLevel = 10, random = Random(1))
+
+        exam.blocks.forEach { block ->
+            block.questions.forEach { question ->
+                val multiple = question.exercise as Exercise.MultipleChoice
+                val correct = multiple.options[multiple.correctIndex]
+                multiple.options.forEach { option ->
+                    if (option != correct) {
+                        assertTrue(
+                            PlacementDistractorRules.isValidDistractor(correct, option),
+                            "Distractor inválido en ${block.level}: '$option' para '$correct'",
+                        )
+                    }
+                }
+                if (block.level == CefrLevel.A1) {
+                    assertFalse(multiple.options.any { option -> option.contains("Notwithstanding") })
+                }
+            }
+        }
+    }
+
     private fun block(
         level: CefrLevel,
         questions: Int,

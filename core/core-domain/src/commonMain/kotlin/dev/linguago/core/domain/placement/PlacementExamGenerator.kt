@@ -53,6 +53,7 @@ public object PlacementExamGenerator {
                     lesson.exercises
                         .asSequence()
                         .filter(supported)
+                        .mapNotNull { exercise -> sanitize(exercise) }
                         .forEach { exercise ->
                             bucket +=
                                 PlacementQuestion(
@@ -70,7 +71,6 @@ public object PlacementExamGenerator {
                 val pool = candidatesByLevel[cefr].orEmpty()
                 if (pool.isEmpty()) return@mapNotNull null
                 val sameLevel = pool.map { it.exercise }
-                val allExercises = candidatesByLevel.values.flatMap { list -> list.map { it.exercise } }
                 val picked =
                     pickForLevel(pool, perLevel, random).map { question ->
                         question.copy(
@@ -78,7 +78,6 @@ public object PlacementExamGenerator {
                                 expandOptions(
                                     exercise = question.exercise,
                                     sameLevel = sameLevel,
-                                    all = allExercises,
                                     random = random,
                                 ),
                         )
@@ -138,25 +137,52 @@ public object PlacementExamGenerator {
         }
 
     /**
+     * Sanea las opciones de un ejercicio de selección (ADR-075): conserva la
+     * correcta y solo los distractores comparables a ella. Devuelve `null` si
+     * no queda ningún distractor válido (la pregunta no aportaría nada).
+     */
+    private fun sanitize(exercise: Exercise): Exercise? {
+        val correct = correctOption(exercise) ?: return exercise
+        val options = optionsOf(exercise)
+        if (options.isEmpty()) return exercise
+        val kept =
+            options.filter { option ->
+                option == correct || PlacementDistractorRules.isValidDistractor(correct, option)
+            }
+        if (kept.size < 2) return null
+        if (kept.size == options.size) return exercise
+        val correctIndex = kept.indexOf(correct)
+        return when (exercise) {
+            is Exercise.MultipleChoice -> exercise.copy(options = kept, correctIndex = correctIndex)
+            is Exercise.ListenChoose -> exercise.copy(options = kept, correctIndex = correctIndex)
+            is Exercise.AudioOnlyPrompt -> exercise.copy(options = kept, correctIndex = correctIndex)
+            is Exercise.KanaChoose -> exercise.copy(romajiOptions = kept)
+            is Exercise.KanjiReading -> exercise.copy(readingOptions = kept)
+            is Exercise.ParticleFill -> exercise.copy(particles = kept)
+            else -> exercise
+        }
+    }
+
+    /**
      * Completa ejercicios de opción múltiple hasta [MIN_OPTIONS] con opciones
-     * de otros ejercicios del mismo nivel (y del resto del curso como
-     * respaldo). La respuesta correcta y su índice no cambian: las opciones
-     * extra se añaden al final y la UI las baraja.
+     * de otros ejercicios **del mismo nivel CEFR** y de forma comparable a la
+     * respuesta correcta (ADR-075). La respuesta correcta y su índice no
+     * cambian: las opciones extra se añaden al final y la UI las baraja.
      */
     private fun expandOptions(
         exercise: Exercise,
         sameLevel: List<Exercise>,
-        all: List<Exercise>,
         random: Random,
     ): Exercise {
         val missing = MIN_OPTIONS - optionCount(exercise)
         if (missing <= 0) return exercise
         val existing = optionsOf(exercise).toSet()
-        val correct = correctOption(exercise)
+        val correct = correctOption(exercise) ?: return exercise
         val extras =
-            (optionCandidates(exercise, sameLevel) + optionCandidates(exercise, all))
+            optionCandidates(exercise, sameLevel)
                 .asSequence()
                 .filter { it.isNotBlank() && it !in existing && it != correct }
+                .filter { candidate -> PlacementDistractorRules.isValidDistractor(correct, candidate) }
                 .distinct()
                 .shuffled(random)
                 .take(missing)
