@@ -6,6 +6,36 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.9.2] - 2026-12-11
+
+### Corregido
+
+- **Google Drive desbloqueado:** el APK declara el permiso `INTERNET` y el
+  `Json` compartido tolera los campos extra de OAuth (`scope`, `token_type`,
+  `id_token`). El login, el respaldo cifrado y la restauración funcionan de
+  extremo a extremo.
+- **Silencio de voz:** se limpia al expirar cambiando el estado, sin depender
+  de un getter con reloj que rompía la inmutabilidad que asume Compose.
+- **Tema oscuro:** retirado `windowLightNavigationBar` (API 27) con `minSdk` 26.
+
+### Cambiado
+
+- **Limpieza:** eliminados código, constantes, colores y recursos sin uso;
+  `LinguaSpacing` adoptado en el área de fichas.
+- **Arquitectura de la lección:** un solo contador de intentos, glosario en
+  `domain/glossary`, `LessonAnswerEvaluator`, `FeedbackFactory`,
+  `LessonSessionState`, estados de audio unificados en `EngineReadiness` y
+  `LessonUiState` agrupado en subestados (`Speech`, `Tokens`, `Pairs`,
+  `Result`).
+
+### Rendimiento
+
+- `@Immutable` en el estado de la lección; `distinctUntilChanged` y
+  `WhileSubscribed` en Home/Perfil.
+- Repaso con `COUNT(*)` y `LIMIT` en SQL, índice
+  `word_progress(courseId, nextReviewEpochMillis)` (Room v6) y escrituras por
+  lotes (`upsertAll`).
+
 ## [3.9.1] - 2026-12-10
 
 ### Corregido
