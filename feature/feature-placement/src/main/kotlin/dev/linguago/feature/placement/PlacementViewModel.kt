@@ -107,7 +107,7 @@ public class PlacementViewModel
             viewModelScope.launch { sttEngine.warmUp(language) }
             audioStateJob =
                 viewModelScope.launch {
-                    combine(ttsEngine.stateFor(language), sttEngine.stateFor(language)) { tts, stt ->
+                    combine(ttsEngine.readinessFor(language), sttEngine.readinessFor(language)) { tts, stt ->
                         tts.isWarmingUp || stt.isWarmingUp
                     }.collect { warmingUp ->
                         _uiState.update {

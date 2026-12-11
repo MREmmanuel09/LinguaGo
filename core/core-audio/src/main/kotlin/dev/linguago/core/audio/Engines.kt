@@ -14,9 +14,6 @@ interface TtsEngine {
     /** Indica si el motor está listo para el idioma (consulta en memoria, ADR-020). */
     fun isReadyFor(language: Language): Boolean
 
-    /** Estado observable del warmup del motor para [language] (ADR-020). */
-    fun stateFor(language: Language): StateFlow<AudioEngineState>
-
     /** Disponibilidad en cuatro estados para la UI (Idle/Loading/Ready/Error). */
     fun readinessFor(language: Language): StateFlow<EngineReadiness>
 
@@ -41,9 +38,6 @@ interface TtsEngine {
 interface SttEngine {
     /** Indica si el motor está listo para el idioma (consulta en memoria, ADR-020). */
     fun isReadyFor(language: Language): Boolean
-
-    /** Estado observable del warmup del motor para [language] (ADR-020). */
-    fun stateFor(language: Language): StateFlow<AudioEngineState>
 
     /** Disponibilidad en cuatro estados para la UI (Idle/Loading/Ready/Error). */
     fun readinessFor(language: Language): StateFlow<EngineReadiness>

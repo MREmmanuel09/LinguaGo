@@ -17,16 +17,16 @@ class WarmupStateRegistryTest {
     fun `parte en Idle y queda Ready tras el warmup`() {
         val registry = WarmupStateRegistry()
 
-        assertEquals(AudioEngineState.Idle, registry.stateOf(Language.ENGLISH).value)
+        assertEquals(EngineReadiness.Idle, registry.readinessOf(Language.ENGLISH).value)
 
         runBlocking {
             registry.warmUpOnce(Language.ENGLISH) {
-                registry.stateOf(Language.ENGLISH).value = AudioEngineState.Ready
+                registry.readinessOf(Language.ENGLISH).value = EngineReadiness.Ready
             }
         }
 
         assertTrue(registry.isReady(Language.ENGLISH))
-        assertEquals(AudioEngineState.Ready, registry.stateOf(Language.ENGLISH).value)
+        assertEquals(EngineReadiness.Ready, registry.readinessOf(Language.ENGLISH).value)
     }
 
     @Test
@@ -40,7 +40,7 @@ class WarmupStateRegistryTest {
                     registry.warmUpOnce(Language.ENGLISH) {
                         executions.incrementAndGet()
                         delay(SLOW_BLOCK_MILLIS)
-                        registry.stateOf(Language.ENGLISH).value = AudioEngineState.Ready
+                        registry.readinessOf(Language.ENGLISH).value = EngineReadiness.Ready
                     }
                 }
             }.joinAll()
@@ -54,11 +54,11 @@ class WarmupStateRegistryTest {
     fun `idiomas distintos no comparten estado ni lock`() {
         val registry = WarmupStateRegistry()
 
-        registry.stateOf(Language.ENGLISH).value = AudioEngineState.Ready
+        registry.readinessOf(Language.ENGLISH).value = EngineReadiness.Ready
 
         assertTrue(registry.isReady(Language.ENGLISH))
         assertFalse(registry.isReady(Language.JAPANESE))
-        assertEquals(AudioEngineState.Idle, registry.stateOf(Language.JAPANESE).value)
+        assertEquals(EngineReadiness.Idle, registry.readinessOf(Language.JAPANESE).value)
     }
 
     @Test
@@ -70,7 +70,7 @@ class WarmupStateRegistryTest {
             repeat(2) {
                 registry.warmUpOnce(Language.FRENCH) {
                     executions.incrementAndGet()
-                    registry.stateOf(Language.FRENCH).value = AudioEngineState.Degraded("sin modelo")
+                    registry.readinessOf(Language.FRENCH).value = EngineReadiness.Error("sin modelo")
                 }
             }
         }
@@ -84,17 +84,17 @@ class WarmupStateRegistryTest {
         val registry = WarmupStateRegistry()
         assertEquals(EngineReadiness.Idle, registry.readinessOf(Language.ENGLISH).value)
 
-        registry.publish(Language.ENGLISH, AudioEngineState.Loading)
+        registry.publish(Language.ENGLISH, EngineReadiness.Loading)
         assertEquals(EngineReadiness.Loading, registry.readinessOf(Language.ENGLISH).value)
 
-        registry.publish(Language.ENGLISH, AudioEngineState.Ready)
+        registry.publish(Language.ENGLISH, EngineReadiness.Ready)
         assertEquals(EngineReadiness.Ready, registry.readinessOf(Language.ENGLISH).value)
 
-        registry.publish(Language.ENGLISH, AudioEngineState.Degraded("sin modelo"))
+        registry.publish(Language.ENGLISH, EngineReadiness.Error("sin modelo"))
         assertEquals(EngineReadiness.Error("sin modelo"), registry.readinessOf(Language.ENGLISH).value)
 
         registry.reset(Language.ENGLISH)
-        assertEquals(AudioEngineState.Idle, registry.stateOf(Language.ENGLISH).value)
+        assertEquals(EngineReadiness.Idle, registry.readinessOf(Language.ENGLISH).value)
         assertEquals(EngineReadiness.Idle, registry.readinessOf(Language.ENGLISH).value)
     }
 

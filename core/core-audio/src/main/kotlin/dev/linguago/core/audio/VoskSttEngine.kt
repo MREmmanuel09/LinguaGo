@@ -49,8 +49,6 @@ public class VoskSttEngine
 
         override fun isReadyFor(language: Language): Boolean = warmup.isReady(language)
 
-        override fun stateFor(language: Language): StateFlow<AudioEngineState> = warmup.stateOf(language)
-
         override fun readinessFor(language: Language): StateFlow<EngineReadiness> = warmup.readinessOf(language)
 
         override suspend fun warmUp(language: Language) {
@@ -107,11 +105,11 @@ public class VoskSttEngine
 
         /** Verifica, extrae y carga el modelo en IO; publica el estado. */
         private suspend fun warmUpBlocking(language: Language) {
-            warmup.publish(language, AudioEngineState.Verifying)
+            warmup.publish(language, EngineReadiness.Loading)
             val entry = readManifestStt(language)
             if (entry == null) {
                 Log.w(TAG, "sin modelo vosk para ${language.isoCode}")
-                warmup.publish(language, AudioEngineState.Degraded("sin modelo vosk para ${language.isoCode}"))
+                warmup.publish(language, EngineReadiness.Error("sin modelo vosk para ${language.isoCode}"))
                 return
             }
             val installed = verifiedDir(entry)
@@ -119,30 +117,30 @@ public class VoskSttEngine
                 if (installed != null) {
                     installed
                 } else {
-                    warmup.publish(language, AudioEngineState.Extracting)
+                    warmup.publish(language, EngineReadiness.Loading)
                     extractModel(entry)
                 }
             if (dir == null) {
                 Log.w(TAG, "no se pudo instalar ${entry.dir}")
-                warmup.publish(language, AudioEngineState.Degraded("instalación de ${entry.dir} falló"))
+                warmup.publish(language, EngineReadiness.Error("instalación de ${entry.dir} falló"))
                 return
             }
-            warmup.publish(language, AudioEngineState.Loading)
+            warmup.publish(language, EngineReadiness.Loading)
             val model =
                 runCatching { Model(dir.absolutePath) }
                     .onFailure { error ->
                         Log.w(TAG, "no se pudo cargar modelo STT para ${language.isoCode}", error)
                     }.getOrNull()
             if (model == null) {
-                warmup.publish(language, AudioEngineState.Degraded("carga de ${entry.dir} falló"))
+                warmup.publish(language, EngineReadiness.Error("carga de ${entry.dir} falló"))
                 return
             }
             lifecycle.withLock {
                 if (!lane(language).install(model)) {
-                    warmup.publish(language, AudioEngineState.Degraded("motor STT liberado durante la carga"))
+                    warmup.publish(language, EngineReadiness.Error("motor STT liberado durante la carga"))
                     return
                 }
-                warmup.publish(language, AudioEngineState.Ready)
+                warmup.publish(language, EngineReadiness.Ready)
             }
         }
 

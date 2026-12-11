@@ -21,14 +21,6 @@ public sealed interface EngineReadiness {
     ) : EngineReadiness
 }
 
-/** Proyecta la máquina de estados del warmup sobre la disponibilidad de la UI. */
-public fun AudioEngineState.toEngineReadiness(): EngineReadiness =
-    when (this) {
-        AudioEngineState.Idle -> EngineReadiness.Idle
-        AudioEngineState.Verifying,
-        AudioEngineState.Extracting,
-        AudioEngineState.Loading,
-        -> EngineReadiness.Loading
-        AudioEngineState.Ready -> EngineReadiness.Ready
-        is AudioEngineState.Degraded -> EngineReadiness.Error(reason)
-    }
+/** `true` mientras el motor prepara modelos o nativos. */
+public val EngineReadiness.isWarmingUp: Boolean
+    get() = this is EngineReadiness.Loading

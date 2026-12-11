@@ -19,8 +19,6 @@ public class DefaultTtsEngine
     ) : TtsEngine {
         override fun isReadyFor(language: Language): Boolean = piper.isReadyFor(language) || system.isReadyFor(language)
 
-        override fun stateFor(language: Language): StateFlow<AudioEngineState> = piper.stateFor(language)
-
         override fun readinessFor(language: Language): StateFlow<EngineReadiness> = piper.readinessFor(language)
 
         override suspend fun warmUp(language: Language) {

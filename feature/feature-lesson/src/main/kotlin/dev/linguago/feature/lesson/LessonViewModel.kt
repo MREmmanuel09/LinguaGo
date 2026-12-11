@@ -1153,7 +1153,7 @@ class LessonViewModel
             prepareExercise(restoredIndex)
             warmUpVoices()
             viewModelScope.launch {
-                combine(ttsEngine.stateFor(language), sttEngine.stateFor(language)) { tts, stt ->
+                combine(ttsEngine.readinessFor(language), sttEngine.readinessFor(language)) { tts, stt ->
                     tts to stt
                 }.collect { (tts, stt) ->
                     _uiState.update { state ->

@@ -38,8 +38,6 @@ public class SystemTtsEngine
         override fun isReadyFor(language: Language): Boolean =
             initialized && tts.isLanguageAvailable(language.toLocale()) >= TextToSpeech.LANG_AVAILABLE
 
-        override fun stateFor(language: Language): StateFlow<AudioEngineState> = warmup.stateOf(language)
-
         override fun readinessFor(language: Language): StateFlow<EngineReadiness> = warmup.readinessOf(language)
 
         override suspend fun warmUp(language: Language) {
@@ -47,9 +45,9 @@ public class SystemTtsEngine
                 warmup.publish(
                     language,
                     if (isReadyFor(language)) {
-                        AudioEngineState.Ready
+                        EngineReadiness.Ready
                     } else {
-                        AudioEngineState.Degraded("voz del sistema no disponible para ${language.isoCode}")
+                        EngineReadiness.Error("voz del sistema no disponible para ${language.isoCode}")
                     },
                 )
             }
@@ -77,6 +75,9 @@ public class SystemTtsEngine
                             continuation.resume(Unit)
                         }
 
+                        // El overload sin código de error está deprecado, pero
+                        // el sistema aún puede invocarlo en versiones antiguas.
+                        @Suppress("OVERRIDE_DEPRECATION")
                         override fun onError(utteranceId: String?) {
                             // I7: la lección no se bloquea si la voz falla.
                             continuation.resume(Unit)

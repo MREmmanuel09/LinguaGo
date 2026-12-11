@@ -1,7 +1,6 @@
 package dev.linguago.feature.lesson
 
 import androidx.lifecycle.SavedStateHandle
-import dev.linguago.core.audio.AudioEngineState
 import dev.linguago.core.audio.EngineReadiness
 import dev.linguago.core.audio.RecordingMode
 import dev.linguago.core.audio.SpeechCaptureUpdate
@@ -1018,8 +1017,6 @@ class LessonViewModelTest {
 
         override fun isReadyFor(language: Language): Boolean = true
 
-        override fun stateFor(language: Language): StateFlow<AudioEngineState> = MutableStateFlow(AudioEngineState.Ready)
-
         override fun readinessFor(language: Language): StateFlow<EngineReadiness> = MutableStateFlow(EngineReadiness.Ready)
 
         override suspend fun warmUp(language: Language) = Unit
@@ -1035,8 +1032,6 @@ class LessonViewModelTest {
         var transcript: String = ""
 
         override fun isReadyFor(language: Language): Boolean = true
-
-        override fun stateFor(language: Language): StateFlow<AudioEngineState> = MutableStateFlow(AudioEngineState.Ready)
 
         override fun readinessFor(language: Language): StateFlow<EngineReadiness> = MutableStateFlow(EngineReadiness.Ready)
 
