@@ -55,7 +55,9 @@ public object AuthModule {
     public fun json(): Json =
         Json {
             encodeDefaults = false
-            ignoreUnknownKeys = false
+            // Las respuestas de OAuth/Drive incluyen campos que no modelamos
+            // (scope, token_type, id_token…): ignorarlos evita fallar el canje.
+            ignoreUnknownKeys = true
             isLenient = false
         }
 

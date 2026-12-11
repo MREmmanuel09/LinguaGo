@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Feedback háptico (ADR-027): permiso normal, sin solicitud en runtime. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Respaldo opcional en la nube (Google Drive/OAuth, ADR-011): sin este
+         permiso el canje del token falla y se reporta como error de red. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".LinguaGoApplication"
