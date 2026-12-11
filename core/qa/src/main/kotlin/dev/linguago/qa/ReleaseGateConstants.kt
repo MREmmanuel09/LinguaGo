@@ -45,7 +45,6 @@ internal const val AUDIO_ONLY_PROMPT: String = "Escucha y elige"
 internal const val ORDER_WORDS_TITLE: String = "Ordena la frase"
 internal const val SEMANTIC_MATCH_TITLE: String = "Piezas del rompecabezas"
 internal const val MATCH_PAIRS_TITLE: String = "Piezas del rompecabezas"
-internal const val DICTATION_LABEL: String = "Tu dictado"
 
 internal const val CORRECT_LABEL: String = "¡Correcto!"
 internal const val REVIEW_LABEL: String = "Revisa la respuesta y sigue"

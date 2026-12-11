@@ -44,7 +44,6 @@ class LinguaTokensTest {
         assertEquals(0xFFC96A4AL, LinguaTokens.TERRACOTTA_HEX)
         assertEquals(0xFFFBEFE9L, LinguaTokens.TERRACOTTA_INK_HEX)
         assertEquals(0xFFF6DFC8L, LinguaTokens.SHEET_WARM_HEX)
-        assertEquals(0xFFEBD5B5L, LinguaTokens.SHEET_WARM_SURFACE_HEX)
         assertEquals(0xFF8F4526L, LinguaTokens.SHEET_TITLE_INK_HEX)
         assertEquals(0xFFC25A3FL, LinguaTokens.CORAL_STRONG_HEX)
         assertEquals(0xFFF6F2E9L, LinguaTokens.ON_CORAL_STRONG_HEX)
@@ -59,7 +58,6 @@ class LinguaTokensTest {
         assertEquals(0xFFD8825FL, LinguaTokens.DARK_TERRACOTTA_HEX)
         assertEquals(0xFF2A170FL, LinguaTokens.DARK_TERRACOTTA_INK_HEX)
         assertEquals(0xFF2A2118L, LinguaTokens.DARK_SHEET_WARM_HEX)
-        assertEquals(0xFF332A1EL, LinguaTokens.DARK_SHEET_WARM_SURFACE_HEX)
         assertEquals(0xFFE8A87CL, LinguaTokens.DARK_SHEET_TITLE_INK_HEX)
         assertEquals(0xFF14120EL, LinguaTokens.DARK_ON_INFO_FILL_HEX)
     }

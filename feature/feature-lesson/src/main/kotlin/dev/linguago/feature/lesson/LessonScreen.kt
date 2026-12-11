@@ -102,6 +102,7 @@ import dev.linguago.core.ui.components.WordGlossaryText
 import dev.linguago.core.ui.components.displayText
 import dev.linguago.core.ui.feedback.FeedbackCue
 import dev.linguago.core.ui.feedback.LocalInteractionFeedback
+import dev.linguago.core.ui.theme.LinguaSpacing
 import dev.linguago.core.ui.theme.LinguaTheme
 import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
@@ -1649,9 +1650,9 @@ private fun ChosenTokensArea(
                 .heightIn(min = AnswerAreaMinHeight)
                 .clip(shape)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-                .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(LinguaSpacing.S_DP.dp),
+        horizontalArrangement = Arrangement.spacedBy(LinguaSpacing.S_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(LinguaSpacing.S_DP.dp),
     ) {
         if (tokens.isEmpty()) {
             Text(

@@ -831,7 +831,13 @@ class LessonViewModelTest {
                 stt = stt,
             )
 
-        viewModel.pickOption(1)
+        // La opción incorrecta por contenido: la barajadura cambia el índice.
+        val wrongIndex =
+            (
+                viewModel.uiState.value.exercises
+                    .first() as Exercise.ListenChoose
+            ).options.indexOf("dos")
+        viewModel.pickOption(wrongIndex)
         viewModel.submitSelection()
 
         val feedback = viewModel.uiState.value.feedback

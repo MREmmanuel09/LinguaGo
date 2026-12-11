@@ -52,7 +52,6 @@ object LinguaTokens {
     const val TERRACOTTA_HEX = 0xFFC96A4A
     const val TERRACOTTA_INK_HEX = 0xFFFBEFE9
     const val SHEET_WARM_HEX = 0xFFF6DFC8
-    const val SHEET_WARM_SURFACE_HEX = 0xFFEBD5B5
     const val SHEET_TITLE_INK_HEX = 0xFF8F4526
     const val CORAL_STRONG_HEX = 0xFFC25A3F
     const val ON_CORAL_STRONG_HEX = 0xFFF6F2E9
@@ -73,7 +72,6 @@ object LinguaTokens {
     const val DARK_TERRACOTTA_HEX = 0xFFD8825F
     const val DARK_TERRACOTTA_INK_HEX = 0xFF2A170F
     const val DARK_SHEET_WARM_HEX = 0xFF2A2118
-    const val DARK_SHEET_WARM_SURFACE_HEX = 0xFF332A1E
     const val DARK_SHEET_TITLE_INK_HEX = 0xFFE8A87C
     const val DARK_ON_INFO_FILL_HEX = 0xFF14120E
 
@@ -139,7 +137,6 @@ object LinguaTokens {
     val Terracotta = Color(TERRACOTTA_HEX)
     val TerracottaInk = Color(TERRACOTTA_INK_HEX)
     val SheetWarm = Color(SHEET_WARM_HEX)
-    val SheetWarmSurface = Color(SHEET_WARM_SURFACE_HEX)
     val SheetTitleInk = Color(SHEET_TITLE_INK_HEX)
     val CoralStrong = Color(CORAL_STRONG_HEX)
     val OnCoralStrong = Color(ON_CORAL_STRONG_HEX)

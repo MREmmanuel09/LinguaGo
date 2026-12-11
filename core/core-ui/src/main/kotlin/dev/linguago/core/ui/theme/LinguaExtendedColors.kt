@@ -44,8 +44,6 @@ public data class LinguaExtendedColors(
     val terracottaInk: Color,
     /** Fondo del sheet de feedback «Revisa la respuesta» (ADR-055). */
     val sheetWarm: Color,
-    /** Superficie interna del sheet (bloque «Ver por qué») (ADR-055). */
-    val sheetWarmSurface: Color,
     /** Tinta del título del sheet, AA sobre `sheetWarm` (ADR-055). */
     val sheetTitleInk: Color,
     /** Texto sobre píldoras slate (insignias de tarea) (ADR-055). */
@@ -85,7 +83,6 @@ public fun linguaExtendedColors(): LinguaExtendedColors {
             terracotta = Color(LinguaTokens.DARK_TERRACOTTA_HEX),
             terracottaInk = Color(LinguaTokens.DARK_TERRACOTTA_INK_HEX),
             sheetWarm = Color(LinguaTokens.DARK_SHEET_WARM_HEX),
-            sheetWarmSurface = Color(LinguaTokens.DARK_SHEET_WARM_SURFACE_HEX),
             sheetTitleInk = Color(LinguaTokens.DARK_SHEET_TITLE_INK_HEX),
             onInfoFill = Color(LinguaTokens.DARK_ON_INFO_FILL_HEX),
             feedbackSuccessSurface = Color(LinguaTokens.DARK_FEEDBACK_SUCCESS_SURFACE_HEX),
@@ -112,7 +109,6 @@ public fun linguaExtendedColors(): LinguaExtendedColors {
             terracotta = Color(LinguaTokens.TERRACOTTA_HEX),
             terracottaInk = Color(LinguaTokens.TERRACOTTA_INK_HEX),
             sheetWarm = Color(LinguaTokens.SHEET_WARM_HEX),
-            sheetWarmSurface = Color(LinguaTokens.SHEET_WARM_SURFACE_HEX),
             sheetTitleInk = Color(LinguaTokens.SHEET_TITLE_INK_HEX),
             onInfoFill = Color(LinguaTokens.ON_INFO_FILL_HEX),
             feedbackSuccessSurface = Color(LinguaTokens.FEEDBACK_SUCCESS_SURFACE_HEX),

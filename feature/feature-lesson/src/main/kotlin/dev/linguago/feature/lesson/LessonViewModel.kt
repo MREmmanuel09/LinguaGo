@@ -864,18 +864,6 @@ class LessonViewModel
                 else -> 0
             }
 
-        /** Separa una pareja ya encajada para poder reasignarla (ADR-029). */
-        fun unpair(canonicalLeft: Int) {
-            if (_uiState.value.answerLocked) return
-            _uiState.update { state ->
-                state.copy(
-                    matched = state.matched - canonicalLeft,
-                    selectedLeft = null,
-                    selectedRight = null,
-                )
-            }
-        }
-
         /** Coloca una opción en el hueco; si estaba en otro, la traslada. */
         fun fillClozeBlank(
             blankId: String,
@@ -1059,23 +1047,6 @@ class LessonViewModel
                 )
             }
             submitAnswer(answer)
-        }
-
-        /** Renuncia al reintento y revela la respuesta correcta (ADR-030). */
-        fun revealAnswer() {
-            val state = _uiState.value
-            val feedback = state.feedback ?: return
-            if (!feedback.retryAvailable || feedback.correctAnswer != null) return
-            val exercise = state.exercises.getOrNull(state.index) ?: return
-            _uiState.update {
-                it.copy(
-                    feedback =
-                        feedback.copy(
-                            correctAnswer = exercise.answerKey(),
-                            retryAvailable = false,
-                        ),
-                )
-            }
         }
 
         /**
@@ -1439,6 +1410,15 @@ class LessonViewModel
                         // Si la tolerancia fonética ya aprobó, no hay reintento.
                         val voiceSecondChance = firstVoiceAttempt && !isCorrect
                         val nearMissSecondChance = nearMissCandidate && !isCorrect
+                        // Frase objetivo y palabras no reconocidas del aviso de voz.
+                        val speakRepeatTarget = (exercise as? Exercise.SpeakRepeat)?.targetPhrase
+                        val spokenTranscript = (answer as? ExerciseAnswer.SpokenText)?.transcript.orEmpty()
+                        val speechTarget = speakRepeatTarget.takeIf { voiceSecondChance }
+                        val missingSpeechWords =
+                            speechTarget
+                                ?.let { target ->
+                                    VoiceRepeatRules.findMissingSpeechWords(spokenTranscript, target)
+                                }.orEmpty()
                         val correctedNow = correction && isCorrect && correctedMistakes.add(exercise.id.value)
                         // Un solo reintento por ejercicio en la revisión: si
                         // vuelve a fallar tras el re-encolado, se avanza.
@@ -1544,21 +1524,8 @@ class LessonViewModel
                                                 !voiceApproved,
                                         skipped = skipped,
                                         voiceSecondChance = voiceSecondChance,
-                                        speechTarget =
-                                            if (voiceSecondChance) {
-                                                (exercise as? Exercise.SpeakRepeat)?.targetPhrase
-                                            } else {
-                                                null
-                                            },
-                                        missingSpeechWords =
-                                            if (voiceSecondChance && exercise is Exercise.SpeakRepeat) {
-                                                VoiceRepeatRules.findMissingSpeechWords(
-                                                    answer.transcript,
-                                                    exercise.targetPhrase,
-                                                )
-                                            } else {
-                                                emptyList()
-                                            },
+                                        speechTarget = speechTarget,
+                                        missingSpeechWords = missingSpeechWords,
                                         pronunciationTip =
                                             (voiceRepeat as? VoiceRepeatEvaluation.AcceptedWithPronunciationTip)
                                                 ?.tip
