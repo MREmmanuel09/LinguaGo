@@ -15,10 +15,8 @@ import dev.linguago.core.domain.logic.AnswerKey
 import dev.linguago.core.domain.logic.CulturalNoteMatcher
 import dev.linguago.core.domain.logic.FreeSpeakingFeedback
 import dev.linguago.core.domain.logic.FreeSpeakingHeuristicGrader
-import dev.linguago.core.domain.logic.GradingResult
 import dev.linguago.core.domain.logic.RetryPolicy
 import dev.linguago.core.domain.logic.SpokenFreeResponse
-import dev.linguago.core.domain.logic.answerKey
 import dev.linguago.core.domain.logic.withShuffledOptions
 import dev.linguago.core.domain.model.CourseId
 import dev.linguago.core.domain.model.DEFAULT_DAILY_XP_GOAL
@@ -1431,79 +1429,23 @@ class LessonViewModel
                             val nextSkipped = current.skippedCount + skippedDelta
                             current.copy(
                                 feedback =
-                                    ExerciseFeedback(
-                                        isCorrect = isCorrect,
-                                        diagnostic =
-                                            when {
-                                                skipped -> null
-                                                voiceSecondChance ->
-                                                    (exercise as? Exercise.SpeakRepeat)
-                                                        ?.let { target ->
-                                                            voiceRetryHint(
-                                                                target,
-                                                                ExerciseAnswer.SpokenText(spokenTranscript),
-                                                            )
-                                                        }
-                                                nearMissSecondChance -> null
-                                                assessment.dictationApproved -> null
-                                                else -> {
-                                                    val dynamic =
-                                                        assessment.comparison
-                                                            ?.let { LessonAnswerRules.describeMismatch(it) }
-                                                            .orEmpty()
-                                                    val static = grading.diagnosticFeedback
-                                                    val userText = assessment.comparison?.userTokens?.joinToString(" ") ?: ""
-                                                    when {
-                                                        dynamic.isNotEmpty() -> dynamic
-                                                        static == null -> null
-                                                        userText.isEmpty() ||
-                                                            LessonAnswerRules.staticNoteIsUseful(static, userText) -> static
-                                                        else -> null
-                                                    }
-                                                }
-                                            },
-                                        idiom = cultural?.idiom,
-                                        culturalNote = cultural?.note,
-                                        successExplanation =
-                                            if (grading.isCorrect && !skipped) {
-                                                successExplanation(exercise, grading)
-                                            } else {
-                                                null
-                                            },
-                                        // En tipos reintentables no revelamos la respuesta
-                                        // para que el reintento siga siendo pedagógico.
-                                        correctAnswer =
-                                            if (canRetry || skipped || nearMissSecondChance) {
-                                                null
-                                            } else {
-                                                exercise.answerKey()
-                                            },
-                                        retryAvailable = canRetry || nearMissSecondChance,
-                                        nearMiss =
-                                            (grading.nearMiss || voiceSecondChance) &&
-                                                !assessment.dictationApproved &&
-                                                !assessment.voiceApproved,
-                                        skipped = skipped,
-                                        voiceSecondChance = voiceSecondChance,
-                                        speechTarget = speechTarget,
-                                        missingSpeechWords = missingSpeechWords,
-                                        pronunciationTip =
-                                            (assessment.voiceRepeat as? VoiceRepeatEvaluation.AcceptedWithPronunciationTip)
-                                                ?.tip
-                                                ?.missingWords
-                                                .orEmpty(),
-                                        softSuccess = softSuccessMessage,
-                                        nearMissSecondChance = nearMissSecondChance,
-                                        nearMissHint =
-                                            if (nearMissSecondChance) {
-                                                assessment.comparison?.let { LessonAnswerRules.describeMismatch(it) }
-                                            } else {
-                                                null
-                                            },
-                                        dictationCorrections =
-                                            (assessment.dictation as? DictationEvaluation.AcceptedWithTypoWarning)
-                                                ?.corrections
-                                                .orEmpty(),
+                                    FeedbackFactory.build(
+                                        FeedbackContext(
+                                            exercise = exercise,
+                                            grading = grading,
+                                            assessment = assessment,
+                                            isCorrect = isCorrect,
+                                            canRetry = canRetry,
+                                            skipped = skipped,
+                                            voiceSecondChance = voiceSecondChance,
+                                            nearMissSecondChance = nearMissSecondChance,
+                                            spokenTranscript = spokenTranscript,
+                                            speechTarget = speechTarget,
+                                            missingSpeechWords = missingSpeechWords,
+                                            culturalNote = cultural,
+                                            softSuccess = softSuccessMessage,
+                                            grammarPoints = session?.lesson?.grammarPoints.orEmpty(),
+                                        ),
                                     ),
                                 earnedXp = LessonScoring.awardXp(current.earnedXp, awardXp),
                                 xpAwardedForExercise =
@@ -1594,20 +1536,6 @@ class LessonViewModel
             )
         }
 
-        /** Palabras reconocidas/faltantes para el aviso de segunda oportunidad. */
-        private fun voiceRetryHint(
-            exercise: Exercise.SpeakRepeat,
-            answer: ExerciseAnswer.SpokenText,
-        ): String {
-            val recognized = answer.transcript.trim()
-            val missing = VoiceRepeatRules.findMissingSpeechWords(recognized, exercise.targetPhrase)
-            val parts = mutableListOf<String>()
-            parts += if (recognized.isBlank()) "No reconocí nada" else "Reconocí: «$recognized»"
-            if (missing.isNotEmpty()) parts += "Falta: ${missing.joinToString(" ")}"
-            parts += "Inténtalo una vez más"
-            return parts.joinToString(". ")
-        }
-
         /**
          * Recupera un corazón por cada múltiplo de
          * [ComboRules.STREAK_FOR_HEART_RECOVERY] aciertos seguidos (ADR-025):
@@ -1627,56 +1555,6 @@ class LessonViewModel
                         heartRecoveredPulse = it.heartRecoveredPulse + 1,
                     )
                 }
-            }
-        }
-
-        private fun successExplanation(
-            exercise: Exercise,
-            grading: GradingResult,
-        ): String {
-            grading.successExplanation?.takeIf { it.isNotBlank() }?.let { return it }
-            val ruleId =
-                grading.matchedSuccessRuleId
-                    ?: exercise.feedbackOnSuccess?.ruleRef
-                    ?: exercise.feedbackOnError?.ruleRef
-            val rule =
-                ruleId?.let { id ->
-                    session?.lesson?.grammarPoints?.firstOrNull { point -> point.id == id }
-                }
-            if (rule != null) {
-                val description = rule.description
-                return if (description != null) {
-                    "La respuesta sigue la regla «${rule.label}»: $description"
-                } else {
-                    "La respuesta sigue la regla «${rule.label}»."
-                }
-            }
-            if (exercise is Exercise.FreeSpeakingPrompt) {
-                return "Has cubierto las ideas clave y cumples los criterios de la tarea."
-            }
-            exercise.feedbackOnError
-                ?.explanation
-                ?.takeIf { it.isNotBlank() }
-                ?.let { return it }
-            return when (exercise) {
-                is Exercise.MultipleChoice,
-                is Exercise.KanaChoose,
-                is Exercise.KanjiReading,
-                is Exercise.ParticleFill,
-                is Exercise.ListenChoose,
-                is Exercise.AudioOnlyPrompt,
-                -> "Has elegido la opción que responde al ejercicio."
-                is Exercise.Translate,
-                is Exercise.OrderWords,
-                -> "Has reconstruido la secuencia correcta."
-                is Exercise.MatchPairs,
-                is Exercise.SemanticMatch,
-                -> "Todas las parejas son correctas."
-                is Exercise.ListenType -> "Has escrito exactamente lo que se dijo."
-                is Exercise.SpeakRepeat -> "La frase coincide con el modelo."
-                is Exercise.ClozeDragDrop -> "Todos los huecos encajan."
-                is Exercise.FreeSpeakingPrompt ->
-                    "Cumples los criterios de la tarea; compara tu respuesta con la modelo."
             }
         }
 
