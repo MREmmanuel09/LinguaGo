@@ -2,13 +2,45 @@ package dev.linguago.feature.lesson
 
 import dev.linguago.core.domain.hearts.HEARTS_MAX
 
+/** Actividad de audio exclusiva: o se reproduce TTS o se captura STT. */
+internal enum class AudioActivity { Idle, Playing, Recording }
+
 /**
  * Estado mutable de la sesión de lección (ADR-074): vidas, banderas de cierre
  * y ejercicios ya calificados, corregidos o re-encolados. Centraliza los
  * cambios de corazones para que solo ocurran por acciones explícitas de la
  * sesión y no por la regeneración pasiva del repositorio.
  */
+
 internal class LessonSessionState {
+    /** Actividad de audio en curso (mutex TTS/STT, ADR-076). */
+    var audioActivity: AudioActivity = AudioActivity.Idle
+        private set
+
+    /** `true` mientras el micrófono captura: el TTS queda bloqueado. */
+    val isRecording: Boolean
+        get() = audioActivity == AudioActivity.Recording
+
+    /** Abre la captura del micrófono: excluye la reproducción. */
+    fun beginRecording() {
+        audioActivity = AudioActivity.Recording
+    }
+
+    /** Cierra la captura (fin, error o cancelación). */
+    fun endRecording() {
+        if (audioActivity == AudioActivity.Recording) audioActivity = AudioActivity.Idle
+    }
+
+    /** Abre la reproducción TTS: excluye la captura. */
+    fun beginPlayback() {
+        audioActivity = AudioActivity.Playing
+    }
+
+    /** Cierra la reproducción. */
+    fun endPlayback() {
+        if (audioActivity == AudioActivity.Playing) audioActivity = AudioActivity.Idle
+    }
+
     /** Vidas de la sesión; solo cambian con [consumeHeart] o [recoverHeart]. */
     var hearts: Int = HEARTS_MAX
         private set

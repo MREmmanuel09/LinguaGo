@@ -1407,7 +1407,8 @@ private fun SpeechPanel(
                     title = "",
                     onPlay = onPlay,
                     onPlayAtSpeed = onPlayAtSpeed,
-                    enabled = audioAvailable,
+                    // Mutex de audio: sin Play ni velocidades mientras se graba.
+                    enabled = audioAvailable && !listening,
                     speaking = speaking,
                     loading = audioLoading,
                 )

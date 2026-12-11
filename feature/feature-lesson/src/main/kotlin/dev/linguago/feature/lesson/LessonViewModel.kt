@@ -365,14 +365,41 @@ class LessonViewModel
                 _uiState.value.exercises
                     .getOrNull(_uiState.value.index)
                     ?.audioText ?: return
+            // Mutex de audio: si el micrófono está capturando, se detiene y
+            // limpia antes de reproducir el TTS.
+            stopMicForPlayback()
+            sessionState.beginPlayback()
             viewModelScope.launch {
                 _uiState.update { it.copy(speech = it.speech.copy(speaking = true)) }
                 try {
                     ttsEngine.speak(audioText, language, speed)
                 } finally {
                     _uiState.update { it.copy(speech = it.speech.copy(speaking = false)) }
+                    sessionState.endPlayback()
                 }
             }
+        }
+
+        /**
+         * Exclusión mutua TTS/STT (ADR-076): antes de reproducir, detiene y
+         * limpia cualquier captura de micrófono en curso para que Vosk no
+         * escuche la voz sintetizada de la app.
+         */
+        private fun stopMicForPlayback() {
+            val state = _uiState.value
+            if (state.speech.listening) {
+                speechJob?.cancel()
+                speechJob = null
+                _uiState.update { it.copy(speech = it.speech.copy(listening = false, recognized = null)) }
+            }
+            if (state.freeSpeaking.recording) {
+                freeSpeakingJob?.cancel()
+                freeSpeakingJob = null
+                _uiState.update {
+                    it.copy(freeSpeaking = it.freeSpeaking.copy(recording = false, partialTranscript = ""))
+                }
+            }
+            sessionState.endRecording()
         }
 
         /**
@@ -387,6 +414,7 @@ class LessonViewModel
             if (busy || !state.speech.speechAvailable || state.answerLocked) return
             // Sin audio de referencia sonando durante la toma.
             ttsEngine.stop()
+            sessionState.beginRecording()
             freeSpeakingStartedAt = System.currentTimeMillis()
             _uiState.update {
                 it.copy(
@@ -430,6 +458,7 @@ class LessonViewModel
                         finalTranscript = partialTranscript
                     }
                     freeSpeakingJob = null
+                    sessionState.endRecording()
                     finishFreeSpeaking(
                         transcript = finalTranscript,
                         durationMillis = System.currentTimeMillis() - freeSpeakingStartedAt,
@@ -618,7 +647,15 @@ class LessonViewModel
         fun playModelAnswer() {
             val language = targetLanguage ?: return
             val exercise = currentExercise() as? Exercise.FreeSpeakingPrompt ?: return
-            viewModelScope.launch { ttsEngine.speak(exercise.modelAnswer, language) }
+            stopMicForPlayback()
+            sessionState.beginPlayback()
+            viewModelScope.launch {
+                try {
+                    ttsEngine.speak(exercise.modelAnswer, language)
+                } finally {
+                    sessionState.endPlayback()
+                }
+            }
         }
 
         private fun finishFreeSpeaking(
@@ -706,15 +743,22 @@ class LessonViewModel
             // Corta el audio de referencia antes de abrir el micrófono: si
             // siguiera sonando, Vosk lo captaría como habla del usuario.
             ttsEngine.stop()
+            sessionState.beginRecording()
             _uiState.update { it.copy(speech = it.speech.copy(listening = true, recognized = null)) }
             // Sesgo del STT hacia la frase objetivo: en repetición reduce las
             // sustituciones del reconocedor (Vosk lo usa como gramática).
             val target = (currentExercise() as? Exercise.SpeakRepeat)?.targetPhrase
             speechJob =
                 viewModelScope.launch {
-                    val result = sttEngine.transcribe(language, hints = listOfNotNull(target))
-                    _uiState.update { it.copy(speech = it.speech.copy(listening = false, recognized = result.text.ifBlank { null })) }
-                    submitAnswer(ExerciseAnswer.SpokenText(result.text))
+                    try {
+                        val result = sttEngine.transcribe(language, hints = listOfNotNull(target))
+                        _uiState.update {
+                            it.copy(speech = it.speech.copy(listening = false, recognized = result.text.ifBlank { null }))
+                        }
+                        submitAnswer(ExerciseAnswer.SpokenText(result.text))
+                    } finally {
+                        sessionState.endRecording()
+                    }
                 }
         }
 

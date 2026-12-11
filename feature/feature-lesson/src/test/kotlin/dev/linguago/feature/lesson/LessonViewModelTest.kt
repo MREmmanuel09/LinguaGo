@@ -38,6 +38,7 @@ import dev.linguago.core.domain.usecase.ObserveHeartsUseCase
 import dev.linguago.core.domain.usecase.RecoverHeartUseCase
 import dev.linguago.core.domain.usecase.RegisterAnswerUseCase
 import dev.linguago.core.domain.usecase.StartLessonUseCase
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -356,6 +357,30 @@ class LessonViewModelTest {
             id = ExerciseId(id),
             pairs = pairs.map { (left, right) -> Exercise.MatchPair(left = left, right = right) },
         )
+
+    @Test
+    fun `reproducir durante la escucha detiene el microfono`() =
+        runTest(dispatcher) {
+            val hearts = FakeHearts(initial = 5)
+            val stt = FakeSttEngine().apply { gate = CompletableDeferred() }
+            val tts = FakeTtsEngine()
+            val viewModel =
+                viewModel(
+                    lesson = lessonWith(speakRepeat("e1", "one")),
+                    hearts = hearts,
+                    stt = stt,
+                    tts = tts,
+                )
+
+            viewModel.transcribeSpoken()
+            assertTrue(viewModel.uiState.value.speech.listening)
+
+            viewModel.playAudio()
+
+            assertFalse(viewModel.uiState.value.speech.listening)
+            assertEquals(1, tts.speakCalls)
+            stt.gate?.complete(Unit)
+        }
 
     @Test
     fun `la captura corta el tts antes de abrir el microfono`() {
@@ -1015,6 +1040,7 @@ class LessonViewModelTest {
 
     private class FakeTtsEngine : TtsEngine {
         var stopCalls: Int = 0
+        var speakCalls: Int = 0
 
         override fun stop() {
             stopCalls += 1
@@ -1030,11 +1056,14 @@ class LessonViewModelTest {
             text: String,
             language: Language,
             speed: Float,
-        ) = Unit
+        ) {
+            speakCalls += 1
+        }
     }
 
     private class FakeSttEngine : SttEngine {
         var transcript: String = ""
+        var gate: CompletableDeferred<Unit>? = null
 
         override fun isReadyFor(language: Language): Boolean = true
 
@@ -1051,7 +1080,10 @@ class LessonViewModelTest {
         override suspend fun transcribe(
             language: Language,
             hints: List<String>,
-        ): TranscriptionResult = TranscriptionResult(text = transcript, confidence = 1f)
+        ): TranscriptionResult {
+            gate?.await()
+            return TranscriptionResult(text = transcript, confidence = 1f)
+        }
     }
 
     private class FakeProgressRepository(
