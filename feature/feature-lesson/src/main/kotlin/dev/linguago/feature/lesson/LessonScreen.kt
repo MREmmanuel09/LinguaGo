@@ -73,8 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.linguago.core.domain.glossary.LessonGlossary
 import dev.linguago.core.domain.logic.ClozePassageParser
-import dev.linguago.core.domain.logic.LessonGlossary
 import dev.linguago.core.domain.model.Exercise
 import dev.linguago.core.domain.model.ExerciseId
 import dev.linguago.core.ui.components.AudioOnlyPromptPanel
@@ -796,7 +796,7 @@ private fun Renderer(
                 micPermissionDenied = micPermissionDenied,
                 audioLoading = uiState.audioLoading,
                 speechLoading = uiState.speechLoading,
-                voiceAttempts = uiState.currentVoiceAttempts,
+                voiceAttempts = uiState.retryCount,
                 context = uiState.lessonTitle,
             )
         is Exercise.Translate ->

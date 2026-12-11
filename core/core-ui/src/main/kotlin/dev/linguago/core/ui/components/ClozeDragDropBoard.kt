@@ -48,9 +48,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.linguago.core.domain.glossary.LessonGlossary
 import dev.linguago.core.domain.logic.ClozePassageParser
 import dev.linguago.core.domain.logic.ClozeSegment
-import dev.linguago.core.domain.logic.LessonGlossary
 import dev.linguago.core.ui.feedback.FeedbackCue
 import dev.linguago.core.ui.feedback.LocalInteractionFeedback
 import dev.linguago.core.ui.feedback.feedbackClickable

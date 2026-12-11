@@ -9,13 +9,13 @@ import dev.linguago.core.audio.SttEngine
 import dev.linguago.core.audio.TtsEngine
 import dev.linguago.core.audio.isWarmingUp
 import dev.linguago.core.common.Result
+import dev.linguago.core.domain.glossary.LessonGlossary
 import dev.linguago.core.domain.hearts.HEARTS_MAX
 import dev.linguago.core.domain.logic.AnswerKey
 import dev.linguago.core.domain.logic.CulturalNoteMatcher
 import dev.linguago.core.domain.logic.FreeSpeakingFeedback
 import dev.linguago.core.domain.logic.FreeSpeakingHeuristicGrader
 import dev.linguago.core.domain.logic.GradingResult
-import dev.linguago.core.domain.logic.LessonGlossary
 import dev.linguago.core.domain.logic.RetryPolicy
 import dev.linguago.core.domain.logic.SpokenFreeResponse
 import dev.linguago.core.domain.logic.answerKey
@@ -163,7 +163,7 @@ data class LessonUiState(
     val answerLocked: Boolean = false,
     /** Evita dobles envíos mientras el grader está en curso. */
     val submitting: Boolean = false,
-    /** Reintentos usados en el ejercicio actual (máximo uno, ADR-030). */
+    /** Reintentos usados en el ejercicio actual (máximo uno, ADR-030); 0 = primer intento. */
     val retryCount: Int = 0,
     /** La vida del ejercicio ya se consumió; los reintentos no cuestan otra. */
     val heartConsumedForExercise: Boolean = false,
@@ -213,10 +213,6 @@ data class LessonUiState(
     val speechLoading: Boolean = false,
     val listening: Boolean = false,
     val recognized: String? = null,
-    /** Intentos de voz del ejercicio actual (0 = ninguno, 1 = segunda oportunidad). */
-    val currentVoiceAttempts: Int = 0,
-    /** Intentos calificados del ejercicio actual (0 = primero). */
-    val currentAttempt: Int = 0,
     /** Fichas del usuario fuera de la LCS esperada: solo esas se marcan en rojo. */
     val wrongTokenIds: Set<Int> = emptySet(),
     /** Token efímero: cada incremento pulsa el contador de vidas con el badge +1. */
@@ -1043,7 +1039,7 @@ class LessonViewModel
                     feedback = null,
                     answerLocked = false,
                     submitting = false,
-                    currentAttempt = 1,
+                    retryCount = it.retryCount + 1,
                 )
             }
             submitAnswer(answer)
@@ -1237,8 +1233,6 @@ class LessonViewModel
                     xpAwardedForExercise = false,
                     listening = false,
                     recognized = null,
-                    currentVoiceAttempts = 0,
-                    currentAttempt = 0,
                     wrongTokenIds = emptySet(),
                 )
             }
@@ -1384,12 +1378,12 @@ class LessonViewModel
                     answer is ExerciseAnswer.SpokenText &&
                     !skipped &&
                     !correction &&
-                    state.currentVoiceAttempts == 0
+                    state.retryCount == 0
             // Segundo intento cuando la respuesta escrita quedó cerca (≥ 70 %):
             // no cuesta corazón y conserva fichas/texto para editar lo fallado.
             val comparison =
                 if (skipped || correction) null else LessonAnswerRules.compare(exercise, answer)
-            val nearMissCandidate = LessonAnswerRules.isNearMiss(comparison, state.currentAttempt)
+            val nearMissCandidate = LessonAnswerRules.isNearMiss(comparison, state.retryCount)
             val shouldConsumeHeart =
                 !correction &&
                     !dictationApproved &&
@@ -1577,14 +1571,6 @@ class LessonViewModel
                                 submitting = false,
                                 heartConsumedForExercise = current.heartConsumedForExercise || consumed,
                                 mistakesCorrected = current.mistakesCorrected + if (correctedNow) 1 else 0,
-                                currentVoiceAttempts =
-                                    if (exercise is Exercise.SpeakRepeat && answer is ExerciseAnswer.SpokenText && !skipped) {
-                                        current.currentVoiceAttempts + 1
-                                    } else {
-                                        current.currentVoiceAttempts
-                                    },
-                                currentAttempt =
-                                    if (skipped) current.currentAttempt else current.currentAttempt + 1,
                                 wrongTokenIds =
                                     if (isCorrect || skipped) {
                                         emptySet()

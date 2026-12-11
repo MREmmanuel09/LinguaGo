@@ -26,7 +26,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import dev.linguago.core.domain.logic.LessonGlossary
+import dev.linguago.core.domain.glossary.LessonGlossary
 
 /**
  * Texto con glosario por palabra (ADR-040): mantener pulsada una palabra

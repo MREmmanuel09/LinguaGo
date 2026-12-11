@@ -99,7 +99,6 @@ class LessonViewModelTest {
         assertEquals(5, state.hearts)
         assertEquals(1, state.combo)
         assertTrue(state.mistakes.isEmpty())
-        assertEquals(1, state.currentVoiceAttempts)
         assertTrue(state.feedback?.voiceSecondChance == true)
         assertTrue(state.feedback?.retryAvailable == true)
     }
@@ -119,7 +118,6 @@ class LessonViewModelTest {
         assertEquals(4, state.hearts)
         assertEquals(0, state.combo)
         assertEquals(1, state.mistakes.size)
-        assertEquals(2, state.currentVoiceAttempts)
         assertFalse(state.feedback?.voiceSecondChance == true)
     }
 

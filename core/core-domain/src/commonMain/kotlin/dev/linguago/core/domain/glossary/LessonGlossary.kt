@@ -1,5 +1,6 @@
-package dev.linguago.core.domain.logic
+package dev.linguago.core.domain.glossary
 
+import dev.linguago.core.domain.logic.VocabularyExtractor
 import dev.linguago.core.domain.model.Course
 import dev.linguago.core.domain.model.Lesson
 
