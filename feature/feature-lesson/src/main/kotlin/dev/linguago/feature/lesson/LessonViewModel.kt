@@ -129,60 +129,53 @@ data class IndexedToken(
     val text: String,
 )
 
-/**
- * Estado del motor de lección (ADR-002: FSM). `exercises` nunca cambia
- * durante la sesión; lo mutable es el índice actual, los paneles de
- * respuesta (tokens/parejas) y el feedback. Las vidas son una penalización
- * no bloqueante (ADR-025): a 0 la lección se cancela y no se guarda su XP.
- */
-data class LessonUiState(
-    val loading: Boolean = true,
-    val invalid: Boolean = false,
-    val lessonTitle: String = "",
-    /** Micro-clase de gramática/reglas construida al abrir la lección (ADR-028). */
-    val brief: LessonBriefUi? = null,
-    /** `true` mientras se muestra la micro-clase antes de los ejercicios. */
-    val briefVisible: Boolean = false,
-    /** `true` cuando el alumno ya cerró la micro-clase al menos una vez. */
-    val briefSeen: Boolean = false,
-    val exercises: List<Exercise> = emptyList(),
-    val index: Int = 0,
-    val earnedXp: Int = 0,
-    /** Aciertos consecutivos de la sesión (ADR-033); no se persiste. */
-    val combo: Int = 0,
+/** Voz y audio del ejercicio actual: TTS, STT, warmup y silencio temporal. */
+data class SpeechState(
     /** `true` mientras el TTS suspendido está reproduciendo (ADR-033). */
     val speaking: Boolean = false,
-    val feedback: ExerciseFeedback? = null,
-    /** Opción elegida por el usuario para pintar el estado correcto/incorrecto. */
-    val selectedOption: Int? = null,
-    /** Texto del dictado, propiedad del ViewModel para poder reintentar. */
-    val typedText: String = "",
-    /** Bloquea los controles de respuesta mientras se muestra el feedback. */
-    val answerLocked: Boolean = false,
-    /** Evita dobles envíos mientras el grader está en curso. */
-    val submitting: Boolean = false,
-    /** Reintentos usados en el ejercicio actual (máximo uno, ADR-030); 0 = primer intento. */
-    val retryCount: Int = 0,
-    /** La vida del ejercicio ya se consumió; los reintentos no cuestan otra. */
-    val heartConsumedForExercise: Boolean = false,
-    /** El XP del ejercicio ya se otorgó; no se duplica al reintentar. */
-    val xpAwardedForExercise: Boolean = false,
-    val finished: Boolean = false,
-    /** Vidas vigentes; se actualizan al responder (ADR-025). */
-    val hearts: Int = HEARTS_MAX,
-    /** `true` cuando el jugador se quedó sin vidas y la lección no se guarda. */
-    val lessonCancelled: Boolean = false,
+    /** Audio de referencia disponible en el dispositivo (ejercicios listen). */
+    val audioAvailable: Boolean = false,
+    /** STT del usuario disponible (SpeakRepeat). */
+    val speechAvailable: Boolean = false,
+    /** Warmup de motores (F2.1): la UI avisa sin bloquear (I3). */
+    val audioLoading: Boolean = false,
+    val speechLoading: Boolean = false,
+    val listening: Boolean = false,
+    val recognized: String? = null,
+    /** El micrófono queda silenciado hasta este epoch (ms); 0 = activo. */
+    val voiceMutedUntilEpochMs: Long = 0L,
+)
+
+/** Fichas, cloze y dictado del ejercicio actual. */
+data class TokensState(
     // Tablero de tokens (Translate / OrderWords)
     val availableTokens: List<IndexedToken> = emptyList(),
     val chosenTokens: List<IndexedToken> = emptyList(),
+    /** Fichas del usuario fuera de la LCS esperada: solo esas se marcan en rojo. */
+    val wrongTokenIds: Set<Int> = emptySet(),
+    // Cloze (ClozeDragDrop, F2.3): hueco id → opción colocada.
+    val clozeFilled: Map<String, String> = emptyMap(),
+    /** Texto del dictado, propiedad del ViewModel para poder reintentar. */
+    val typedText: String = "",
+)
+
+/** Tablero de parejas: piezas, selección y resultado del par. */
+data class PairsState(
     // Parejas (MatchPairs): orden de dibujo de las derechas + estado de asocio
     val shuffledRights: List<Int> = emptyList(),
     val selectedLeft: Int? = null,
     val selectedRight: Int? = null,
     val matched: Map<Int, Int> = emptyMap(),
-    // Glosario de apoyo (ADR-036): palabra en idioma meta → traducción de origen.
-    val glossary: Map<String, List<String>> = emptyMap(),
-    // Resultado de la sesión (ADR-036): primer intento por ejercicio.
+    /** Par izquierda-derecha fallado en el tablero de emparejar (flash transitorio). */
+    val wrongPair: Pair<Int, Int>? = null,
+)
+
+/** Resultado y cierre de la sesión (ADR-036). */
+data class ResultState(
+    val earnedXp: Int = 0,
+    val finished: Boolean = false,
+    /** `true` cuando el jugador se quedó sin vidas y la lección no se guarda. */
+    val lessonCancelled: Boolean = false,
     val totalExercises: Int = 0,
     val correctCount: Int = 0,
     val incorrectCount: Int = 0,
@@ -198,25 +191,6 @@ data class LessonUiState(
     val accuracy: Float = 0f,
     /** `true` si la precisión alcanza el mínimo para marcar la lección. */
     val passed: Boolean = true,
-    // Cloze (ClozeDragDrop, F2.3): hueco id → opción colocada.
-    val clozeFilled: Map<String, String> = emptyMap(),
-    // Producción oral libre (FreeSpeakingPrompt, F2.5).
-    val freeSpeaking: FreeSpeakingState = FreeSpeakingState(),
-    // Audio (Fase 2): disponibilidad de voz en el dispositivo ejercicios listen.
-    val audioAvailable: Boolean = false,
-    // Voz del usuario (SpeakRepeat, Fase 2.3).
-    val speechAvailable: Boolean = false,
-    // Warmup de motores (F2.1): la UI avisa sin bloquear (I3).
-    val audioLoading: Boolean = false,
-    val speechLoading: Boolean = false,
-    val listening: Boolean = false,
-    val recognized: String? = null,
-    /** Fichas del usuario fuera de la LCS esperada: solo esas se marcan en rojo. */
-    val wrongTokenIds: Set<Int> = emptySet(),
-    /** Token efímero: cada incremento pulsa el contador de vidas con el badge +1. */
-    val heartRecoveredPulse: Int = 0,
-    /** Par izquierda-derecha fallado en el tablero de emparejar (flash transitorio). */
-    val wrongPair: Pair<Int, Int>? = null,
     /** XP ganado hoy (incluye la lección recién aprobada) para el bucle de hábito. */
     val dailyXp: Int = 0,
     /** Meta diaria de XP mostrada en el cierre. */
@@ -225,12 +199,56 @@ data class LessonUiState(
     val streakDays: Int = 0,
     /** Tarjetas vencidas del curso al cerrar (puente al tab Repaso). */
     val dueReviews: Int = 0,
-    /** El micrófono queda silenciado hasta este epoch (ms); 0 = activo. */
-    val voiceMutedUntilEpochMs: Long = 0L,
+)
+
+/**
+ * Estado del motor de lección (ADR-002: FSM). `exercises` nunca cambia
+ * durante la sesión; lo mutable es el índice actual, los paneles de
+ * respuesta (tokens/parejas) y el feedback. Las vidas son una penalización
+ * no bloqueante (ADR-025): a 0 la lección se cancela y no se guarda su XP.
+ */
+
+data class LessonUiState(
+    val loading: Boolean = true,
+    val invalid: Boolean = false,
+    val lessonTitle: String = "",
+    /** Micro-clase de gramática/reglas construida al abrir la lección (ADR-028). */
+    val brief: LessonBriefUi? = null,
+    /** `true` mientras se muestra la micro-clase antes de los ejercicios. */
+    val briefVisible: Boolean = false,
+    /** `true` cuando el alumno ya cerró la micro-clase al menos una vez. */
+    val briefSeen: Boolean = false,
+    val exercises: List<Exercise> = emptyList(),
+    val index: Int = 0,
+    /** Aciertos consecutivos de la sesión (ADR-033); no se persiste. */
+    val combo: Int = 0,
+    val feedback: ExerciseFeedback? = null,
+    /** Opción elegida por el usuario para pintar el estado correcto/incorrecto. */
+    val selectedOption: Int? = null,
+    /** Bloquea los controles de respuesta mientras se muestra el feedback. */
+    val answerLocked: Boolean = false,
+    /** Evita dobles envíos mientras el grader está en curso. */
+    val submitting: Boolean = false,
+    /** Reintentos usados en el ejercicio actual (máximo uno, ADR-030); 0 = primer intento. */
+    val retryCount: Int = 0,
+    /** La vida del ejercicio ya se consumió; los reintentos no cuestan otra. */
+    val heartConsumedForExercise: Boolean = false,
+    /** El XP del ejercicio ya se otorgó; no se duplica al reintentar. */
+    val xpAwardedForExercise: Boolean = false,
+    /** Vidas vigentes; se actualizan al responder (ADR-025). */
+    val hearts: Int = HEARTS_MAX, // Glosario de apoyo (ADR-036): palabra en idioma meta → traducción de origen.
+    val glossary: Map<String, List<String>> = emptyMap(), // Producción oral libre (FreeSpeakingPrompt, F2.5).
+    val freeSpeaking: FreeSpeakingState = FreeSpeakingState(),
+    /** Token efímero: cada incremento pulsa el contador de vidas con el badge +1. */
+    val heartRecoveredPulse: Int = 0, // Subestados cohesivos (ADR-074): voz, fichas, parejas y resultado.
+    val speech: SpeechState = SpeechState(),
+    val tokens: TokensState = TokensState(),
+    val pairs: PairsState = PairsState(),
+    val result: ResultState = ResultState(),
 ) {
     /** Voz silenciada temporalmente: se omite SpeakRepeat o se escribe la respuesta. */
     val voiceMuted: Boolean
-        get() = System.currentTimeMillis() < voiceMutedUntilEpochMs
+        get() = System.currentTimeMillis() < speech.voiceMutedUntilEpochMs
 
     /** La producción oral se responde escribiendo (elección o voz silenciada). */
     val freeSpeakingWritten: Boolean
@@ -324,7 +342,7 @@ class LessonViewModel
         /** Actualiza el dictado sin perderlo al recomponer o reintentar. */
         fun updateTypedText(text: String) {
             if (_uiState.value.answerLocked) return
-            _uiState.update { it.copy(typedText = text) }
+            _uiState.update { it.copy(tokens = it.tokens.copy(typedText = text)) }
         }
 
         /** Reproduce el audio del ejercicio actual (escuchar/escribir lo escuchado). */
@@ -340,11 +358,11 @@ class LessonViewModel
                     .getOrNull(_uiState.value.index)
                     ?.audioText ?: return
             viewModelScope.launch {
-                _uiState.update { it.copy(speaking = true) }
+                _uiState.update { it.copy(speech = it.speech.copy(speaking = true)) }
                 try {
                     ttsEngine.speak(audioText, language, speed)
                 } finally {
-                    _uiState.update { it.copy(speaking = false) }
+                    _uiState.update { it.copy(speech = it.speech.copy(speaking = false)) }
                 }
             }
         }
@@ -358,7 +376,7 @@ class LessonViewModel
             val exercise = currentExercise() as? Exercise.FreeSpeakingPrompt ?: return
             val state = _uiState.value
             val busy = state.freeSpeaking.recording || state.feedback != null
-            if (busy || !state.speechAvailable || state.answerLocked) return
+            if (busy || !state.speech.speechAvailable || state.answerLocked) return
             // Sin audio de referencia sonando durante la toma.
             ttsEngine.stop()
             freeSpeakingStartedAt = System.currentTimeMillis()
@@ -460,8 +478,7 @@ class LessonViewModel
         fun retryFreeSpeaking() {
             if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
             _uiState.update {
-                it.copy(
-                    // Conserva lo escrito: «Editar respuesta» devuelve al campo
+                it.copy( // Conserva lo escrito: «Editar respuesta» devuelve al campo
                     // con el texto previo en vez de borrarlo.
                     freeSpeaking =
                         FreeSpeakingState(
@@ -580,7 +597,7 @@ class LessonViewModel
             if (_uiState.value.feedback != null || _uiState.value.answerLocked) return
             if (currentExercise() !is Exercise.FreeSpeakingPrompt) return
             _uiState.update {
-                it.copy(voiceMutedUntilEpochMs = System.currentTimeMillis() + VOICE_MUTE_MILLIS)
+                it.copy(speech = it.speech.copy(voiceMutedUntilEpochMs = System.currentTimeMillis() + VOICE_MUTE_MILLIS))
             }
             submitAnswer(
                 ExerciseAnswer.FreeSpoken(transcript = "", durationMillis = 0L),
@@ -678,19 +695,19 @@ class LessonViewModel
         fun transcribeSpoken() {
             val language = targetLanguage ?: return
             val state = _uiState.value
-            val busy = state.listening || state.feedback != null
-            if (busy || !state.speechAvailable || state.answerLocked) return
+            val busy = state.speech.listening || state.feedback != null
+            if (busy || !state.speech.speechAvailable || state.answerLocked) return
             // Corta el audio de referencia antes de abrir el micrófono: si
             // siguiera sonando, Vosk lo captaría como habla del usuario.
             ttsEngine.stop()
-            _uiState.update { it.copy(listening = true, recognized = null) }
+            _uiState.update { it.copy(speech = it.speech.copy(listening = true, recognized = null)) }
             // Sesgo del STT hacia la frase objetivo: en repetición reduce las
             // sustituciones del reconocedor (Vosk lo usa como gramática).
             val target = (currentExercise() as? Exercise.SpeakRepeat)?.targetPhrase
             speechJob =
                 viewModelScope.launch {
                     val result = sttEngine.transcribe(language, hints = listOfNotNull(target))
-                    _uiState.update { it.copy(listening = false, recognized = result.text.ifBlank { null }) }
+                    _uiState.update { it.copy(speech = it.speech.copy(listening = false, recognized = result.text.ifBlank { null })) }
                     submitAnswer(ExerciseAnswer.SpokenText(result.text))
                 }
         }
@@ -704,7 +721,7 @@ class LessonViewModel
             if (!sttEngine.requestStop()) {
                 speechJob?.cancel()
                 speechJob = null
-                _uiState.update { it.copy(listening = false) }
+                _uiState.update { it.copy(speech = it.speech.copy(listening = false)) }
             }
         }
 
@@ -715,11 +732,11 @@ class LessonViewModel
          */
         fun skipSpeech() {
             val state = _uiState.value
-            if (state.listening || state.feedback != null || state.answerLocked) return
+            if (state.speech.listening || state.feedback != null || state.answerLocked) return
             // Silencia la voz 15 minutos: los siguientes ejercicios de voz se
             // omiten solos o pasan a modo escrito (B-02: sin corazón ni combo).
             _uiState.update {
-                it.copy(voiceMutedUntilEpochMs = System.currentTimeMillis() + VOICE_MUTE_MILLIS)
+                it.copy(speech = it.speech.copy(voiceMutedUntilEpochMs = System.currentTimeMillis() + VOICE_MUTE_MILLIS))
             }
             submitAnswer(
                 ExerciseAnswer.SpokenText(""),
@@ -731,13 +748,15 @@ class LessonViewModel
 
         /** El usuario verifica el tablero de tokens (Translate / OrderWords). */
         fun submitTokens() {
-            val tokens = _uiState.value.chosenTokens.map { token -> token.text }
+            val tokens =
+                _uiState.value.tokens.chosenTokens
+                    .map { token -> token.text }
             if (tokens.isNotEmpty()) submitAnswer(ExerciseAnswer.TokenSequence(tokens))
         }
 
         /** El usuario envía el dictado libre (ListenType). */
         fun submitTypedText() {
-            val text = _uiState.value.typedText
+            val text = _uiState.value.tokens.typedText
             if (text.isNotBlank()) submitAnswer(ExerciseAnswer.TypedText(text))
         }
 
@@ -750,32 +769,32 @@ class LessonViewModel
                     is Exercise.SemanticMatch -> current.pairs.size
                     else -> 0
                 }
-            if (total > 0 && _uiState.value.matched.size == total) {
-                submitAnswer(ExerciseAnswer.MatchedPairs(_uiState.value.matched))
+            if (total > 0 && _uiState.value.pairs.matched.size == total) {
+                submitAnswer(ExerciseAnswer.MatchedPairs(_uiState.value.pairs.matched))
             }
         }
 
         /** Elige una pieza izquierda; si había una derecha, empareja (ADR-036). */
         fun selectLeft(canonicalLeft: Int) {
             val state = _uiState.value
-            if (state.answerLocked || state.matched.containsKey(canonicalLeft)) return
-            val right = state.selectedRight
+            if (state.answerLocked || state.pairs.matched.containsKey(canonicalLeft)) return
+            val right = state.pairs.selectedRight
             if (right != null) {
                 pair(canonicalLeft, right)
             } else {
-                _uiState.update { it.copy(selectedLeft = canonicalLeft, selectedRight = null) }
+                _uiState.update { it.copy(pairs = it.pairs.copy(selectedLeft = canonicalLeft, selectedRight = null)) }
             }
         }
 
         /** Elige una pieza derecha; si había una izquierda, empareja (ADR-036). */
         fun selectRight(canonicalRight: Int) {
             val state = _uiState.value
-            if (state.answerLocked || state.matched.containsValue(canonicalRight)) return
-            val left = state.selectedLeft
+            if (state.answerLocked || state.pairs.matched.containsValue(canonicalRight)) return
+            val left = state.pairs.selectedLeft
             if (left != null) {
                 pair(left, canonicalRight)
             } else {
-                _uiState.update { it.copy(selectedRight = canonicalRight, selectedLeft = null) }
+                _uiState.update { it.copy(pairs = it.pairs.copy(selectedRight = canonicalRight, selectedLeft = null)) }
             }
         }
 
@@ -790,18 +809,21 @@ class LessonViewModel
             right: Int,
         ) {
             val state = _uiState.value
-            if (state.answerLocked || state.wrongPair != null) return
-            if (state.matched.containsKey(left) || state.matched.containsValue(right)) return
+            if (state.answerLocked || state.pairs.wrongPair != null) return
+            if (state.pairs.matched.containsKey(left) || state.pairs.matched.containsValue(right)) return
             if (left == right) {
                 _uiState.update {
                     it.copy(
-                        matched = it.matched + (left to right),
-                        selectedLeft = null,
-                        selectedRight = null,
-                        wrongPair = null,
+                        pairs =
+                            it.pairs.copy(
+                                matched = it.pairs.matched + (left to right),
+                                selectedLeft = null,
+                                selectedRight = null,
+                                wrongPair = null,
+                            ),
                     )
                 }
-                if (_uiState.value.matched.size >= matchedPairCount()) {
+                if (_uiState.value.pairs.matched.size >= matchedPairCount()) {
                     // Pausa breve para ver cerrarse el último par en verde con
                     // su check antes de abrir el sheet de ¡Correcto!.
                     viewModelScope.launch {
@@ -812,31 +834,19 @@ class LessonViewModel
                 return
             }
             _uiState.update {
-                it.copy(
-                    wrongPair = left to right,
-                    selectedLeft = left,
-                    selectedRight = right,
-                    combo = 0,
-                )
+                it.copy(combo = 0, pairs = it.pairs.copy(wrongPair = left to right, selectedLeft = left, selectedRight = right))
             }
             viewModelScope.launch {
                 delay(MISMATCH_FLASH_MILLIS)
                 _uiState.update {
-                    it.copy(
-                        wrongPair = null,
-                        selectedLeft = null,
-                        selectedRight = null,
-                    )
+                    it.copy(pairs = it.pairs.copy(wrongPair = null, selectedLeft = null, selectedRight = null))
                 }
             }
             viewModelScope.launch {
                 when (val hearts = consumeHeartUseCase()) {
                     is Result.Success ->
                         _uiState.update {
-                            it.copy(
-                                hearts = hearts.value.hearts,
-                                lessonCancelled = hearts.value.hearts == 0,
-                            )
+                            it.copy(hearts = hearts.value.hearts, result = it.result.copy(lessonCancelled = hearts.value.hearts == 0))
                         }
                     is Result.Error -> Unit
                 }
@@ -859,25 +869,25 @@ class LessonViewModel
             if (_uiState.value.answerLocked) return
             _uiState.update { state ->
                 val previousHolder =
-                    state.clozeFilled.entries
+                    state.tokens.clozeFilled.entries
                         .firstOrNull { entry -> entry.value == option }
                         ?.key
-                val withoutPrevious = previousHolder?.let { state.clozeFilled - it } ?: state.clozeFilled
-                state.copy(clozeFilled = withoutPrevious + (blankId to option))
+                val withoutPrevious = previousHolder?.let { state.tokens.clozeFilled - it } ?: state.tokens.clozeFilled
+                state.copy(tokens = state.tokens.copy(clozeFilled = withoutPrevious + (blankId to option)))
             }
         }
 
         /** Libera un hueco: la opción vuelve al tablero de opciones (F2.3). */
         fun clearClozeBlank(blankId: String) {
             if (_uiState.value.answerLocked) return
-            _uiState.update { state -> state.copy(clozeFilled = state.clozeFilled - blankId) }
+            _uiState.update { state -> state.copy(tokens = state.tokens.copy(clozeFilled = state.tokens.clozeFilled - blankId)) }
         }
 
         /** El usuario verifica el cloze completo (ClozeDragDrop). */
         fun submitCloze() {
             val exercise = _uiState.value.exercises.getOrNull(_uiState.value.index) as? Exercise.ClozeDragDrop
-            if (exercise != null && exercise.blanks.isNotEmpty() && _uiState.value.clozeFilled.size == exercise.blanks.size) {
-                submitAnswer(ExerciseAnswer.ClozeFilled(_uiState.value.clozeFilled))
+            if (exercise != null && exercise.blanks.isNotEmpty() && _uiState.value.tokens.clozeFilled.size == exercise.blanks.size) {
+                submitAnswer(ExerciseAnswer.ClozeFilled(_uiState.value.tokens.clozeFilled))
             }
         }
 
@@ -888,19 +898,16 @@ class LessonViewModel
                 val board =
                     TokenBoardRules.toggle(
                         id = id,
-                        board = TokenBoard(available = state.availableTokens, chosen = state.chosenTokens),
+                        board = TokenBoard(available = state.tokens.availableTokens, chosen = state.tokens.chosenTokens),
                     )
-                state.copy(
-                    chosenTokens = board.chosen,
-                    availableTokens = board.available,
-                )
+                state.copy(tokens = state.tokens.copy(chosenTokens = board.chosen, availableTokens = board.available))
             }
         }
 
         /** Continúa al siguiente ejercicio (o finaliza la lección). */
         fun advance() {
             val state = _uiState.value
-            if (state.lessonCancelled) return
+            if (state.result.lessonCancelled) return
             if (state.feedback == null) return
             // Tras el primer fallo de voz, «Continuar» renuncia a la segunda
             // oportunidad: se aplica la penalización estándar y se muestra el
@@ -915,8 +922,8 @@ class LessonViewModel
                 _uiState.update { it.copy(index = nextIndex, feedback = null) }
                 persistSession(_uiState.value)
                 prepareExercise(nextIndex)
-            } else if (!state.correctingMistakes && state.mistakes.isNotEmpty()) {
-                _uiState.update { it.copy(showMistakeReview = true, feedback = null) }
+            } else if (!state.result.correctingMistakes && state.result.mistakes.isNotEmpty()) {
+                _uiState.update { it.copy(feedback = null, result = it.result.copy(showMistakeReview = true)) }
                 persistSession(_uiState.value)
             } else {
                 finishLesson()
@@ -926,36 +933,33 @@ class LessonViewModel
         /** Repite solo los ejercicios fallados antes de cerrar la lección (ADR-036). */
         fun retryMistakes() {
             val state = _uiState.value
-            if (state.mistakes.isEmpty()) {
+            if (state.result.mistakes.isEmpty()) {
                 finishLesson()
                 return
             }
             sessionState.requeuedMistakes.clear()
             _uiState.update {
                 it.copy(
-                    exercises = state.mistakes,
+                    exercises = state.result.mistakes,
                     index = 0,
-                    correctingMistakes = true,
-                    showMistakeReview = false,
                     feedback = null,
                     selectedOption = null,
-                    typedText = "",
                     answerLocked = false,
                     submitting = false,
                     retryCount = 0,
                     heartConsumedForExercise = false,
                     xpAwardedForExercise = false,
-                    mistakesCorrected = 0,
-                    listening = false,
-                    recognized = null,
-                    availableTokens = emptyList(),
-                    chosenTokens = emptyList(),
-                    shuffledRights = emptyList(),
-                    selectedLeft = null,
-                    selectedRight = null,
-                    matched = emptyMap(),
-                    clozeFilled = emptyMap(),
                     freeSpeaking = FreeSpeakingState(),
+                    result = it.result.copy(correctingMistakes = true, showMistakeReview = false, mistakesCorrected = 0),
+                    tokens =
+                        it.tokens.copy(
+                            typedText = "",
+                            availableTokens = emptyList(),
+                            chosenTokens = emptyList(),
+                            clozeFilled = emptyMap(),
+                        ),
+                    speech = it.speech.copy(listening = false, recognized = null),
+                    pairs = it.pairs.copy(shuffledRights = emptyList(), selectedLeft = null, selectedRight = null, matched = emptyMap()),
                 )
             }
             persistSession(_uiState.value)
@@ -967,13 +971,14 @@ class LessonViewModel
          * obligatoria para completarla y no se guarda el XP.
          */
         fun cancelMistakeReview() {
-            if (_uiState.value.mistakes.isEmpty()) return
+            if (_uiState.value.result.mistakes
+                    .isEmpty()
+            ) {
+                return
+            }
             sessionState.end()
             _uiState.update {
-                it.copy(
-                    showMistakeReview = false,
-                    lessonCancelled = true,
-                )
+                it.copy(result = it.result.copy(showMistakeReview = false, lessonCancelled = true))
             }
         }
 
@@ -993,16 +998,16 @@ class LessonViewModel
                     selectedOption = null,
                     answerLocked = false,
                     submitting = false,
-                    retryCount = current.retryCount + 1,
-                    wrongTokenIds = emptySet(),
-                    listening = false,
-                    recognized = null,
+                    retryCount =
+                        current.retryCount + 1,
                     freeSpeaking =
                         if (exercise is Exercise.FreeSpeakingPrompt) {
                             FreeSpeakingState()
                         } else {
                             current.freeSpeaking
                         },
+                    tokens = current.tokens.copy(wrongTokenIds = emptySet()),
+                    speech = current.speech.copy(listening = false, recognized = null),
                 )
             }
         }
@@ -1020,18 +1025,13 @@ class LessonViewModel
                 when (exercise) {
                     is Exercise.Translate,
                     is Exercise.OrderWords,
-                    -> ExerciseAnswer.TokenSequence(state.chosenTokens.map { token -> token.text })
-                    is Exercise.ListenType -> ExerciseAnswer.TypedText(state.typedText)
-                    is Exercise.ClozeDragDrop -> ExerciseAnswer.ClozeFilled(state.clozeFilled)
+                    -> ExerciseAnswer.TokenSequence(state.tokens.chosenTokens.map { token -> token.text })
+                    is Exercise.ListenType -> ExerciseAnswer.TypedText(state.tokens.typedText)
+                    is Exercise.ClozeDragDrop -> ExerciseAnswer.ClozeFilled(state.tokens.clozeFilled)
                     else -> return
                 }
             _uiState.update {
-                it.copy(
-                    feedback = null,
-                    answerLocked = false,
-                    submitting = false,
-                    retryCount = it.retryCount + 1,
-                )
+                it.copy(feedback = null, answerLocked = false, submitting = false, retryCount = it.retryCount + 1)
             }
             submitAnswer(answer)
         }
@@ -1043,7 +1043,7 @@ class LessonViewModel
          */
         fun leaveEarly(onLeft: () -> Unit) {
             viewModelScope.launch {
-                if (_uiState.value.correctCount > 0) {
+                if (_uiState.value.result.correctCount > 0) {
                     session?.let { current ->
                         reviewRepository.collectFromLesson(current.course, current.lesson)
                     }
@@ -1062,7 +1062,7 @@ class LessonViewModel
         fun openBrief() {
             val state = _uiState.value
             if (state.brief == null || state.loading) return
-            if (state.invalid || state.finished || state.lessonCancelled) return
+            if (state.invalid || state.result.finished || state.result.lessonCancelled) return
             _uiState.update { it.copy(briefVisible = true) }
         }
 
@@ -1120,25 +1120,32 @@ class LessonViewModel
                     briefSeen = resumed,
                     exercises = exercises,
                     index = restoredIndex,
-                    earnedXp = restoredXp,
                     glossary = LessonGlossary.fromCourse(session.course),
-                    totalExercises = allExercises.size,
-                    correctCount = restoredCorrect,
-                    incorrectCount = restoredIncorrect,
-                    skippedCount = restoredSkipped,
-                    score =
-                        LessonAnswerRules.score(
-                            totalExercises = allExercises.size,
-                            skipped = restoredSkipped,
-                            correct = restoredCorrect,
-                        ),
-                    mistakes = restoredMistakes,
-                    showMistakeReview = false,
-                    correctingMistakes = restoredCorrecting && restoredMistakes.isNotEmpty(),
-                    mistakesCorrected = restoredCorrected,
-                    audioAvailable = ttsEngine.isReadyFor(language),
-                    speechAvailable = sttEngine.isReadyFor(language),
                     hearts = sessionState.hearts,
+                    result =
+                        it.result.copy(
+                            earnedXp = restoredXp,
+                            totalExercises = allExercises.size,
+                            correctCount = restoredCorrect,
+                            incorrectCount = restoredIncorrect,
+                            skippedCount = restoredSkipped,
+                            score =
+                                LessonAnswerRules.score(
+                                    totalExercises = allExercises.size,
+                                    skipped = restoredSkipped,
+                                    correct = restoredCorrect,
+                                ),
+                            mistakes = restoredMistakes,
+                            showMistakeReview = false,
+                            correctingMistakes =
+                                restoredCorrecting && restoredMistakes.isNotEmpty(),
+                            mistakesCorrected = restoredCorrected,
+                        ),
+                    speech =
+                        it.speech.copy(
+                            audioAvailable = ttsEngine.isReadyFor(language),
+                            speechAvailable = sttEngine.isReadyFor(language),
+                        ),
                 )
             }
             prepareExercise(restoredIndex)
@@ -1149,10 +1156,13 @@ class LessonViewModel
                 }.collect { (tts, stt) ->
                     _uiState.update { state ->
                         state.copy(
-                            audioAvailable = ttsEngine.isReadyFor(language),
-                            speechAvailable = sttEngine.isReadyFor(language),
-                            audioLoading = tts.isWarmingUp,
-                            speechLoading = stt.isWarmingUp,
+                            speech =
+                                state.speech.copy(
+                                    audioAvailable = ttsEngine.isReadyFor(language),
+                                    speechAvailable = sttEngine.isReadyFor(language),
+                                    audioLoading = tts.isWarmingUp,
+                                    speechLoading = stt.isWarmingUp,
+                                ),
                         )
                     }
                 }
@@ -1179,15 +1189,15 @@ class LessonViewModel
          */
         private fun persistSession(state: LessonUiState) {
             savedStateHandle[LESSON_INDEX_KEY] = state.index
-            savedStateHandle[LESSON_XP_KEY] = state.earnedXp
-            savedStateHandle[LESSON_CORRECT_KEY] = state.correctCount
-            savedStateHandle[LESSON_INCORRECT_KEY] = state.incorrectCount
-            savedStateHandle[LESSON_SKIPPED_KEY] = state.skippedCount
+            savedStateHandle[LESSON_XP_KEY] = state.result.earnedXp
+            savedStateHandle[LESSON_CORRECT_KEY] = state.result.correctCount
+            savedStateHandle[LESSON_INCORRECT_KEY] = state.result.incorrectCount
+            savedStateHandle[LESSON_SKIPPED_KEY] = state.result.skippedCount
             savedStateHandle[LESSON_MISTAKES_KEY] =
-                ArrayList(state.mistakes.map { exercise -> exercise.id.value })
+                ArrayList(state.result.mistakes.map { exercise -> exercise.id.value })
             savedStateHandle[LESSON_GRADED_IDS_KEY] = ArrayList(sessionState.gradedExercises)
-            savedStateHandle[LESSON_CORRECTING_KEY] = state.correctingMistakes
-            savedStateHandle[LESSON_CORRECTED_KEY] = state.mistakesCorrected
+            savedStateHandle[LESSON_CORRECTING_KEY] = state.result.correctingMistakes
+            savedStateHandle[LESSON_CORRECTED_KEY] = state.result.mistakesCorrected
         }
 
         private fun clearPersistedSession() {
@@ -1207,7 +1217,7 @@ class LessonViewModel
             val exercise = _uiState.value.exercises.getOrNull(index) ?: return
             if (exercise is Exercise.SpeakRepeat && isVoiceMuted()) {
                 // Micrófono silenciado: se omite en silencio y se sigue.
-                _uiState.update { it.copy(skippedCount = it.skippedCount + 1) }
+                _uiState.update { it.copy(result = it.result.copy(skippedCount = it.result.skippedCount + 1)) }
                 advanceSilently(index)
                 return
             }
@@ -1215,49 +1225,69 @@ class LessonViewModel
                 it.copy(
                     feedback = null,
                     selectedOption = null,
-                    selectedRight = null,
-                    typedText = "",
                     answerLocked = false,
                     submitting = false,
                     retryCount = 0,
                     heartConsumedForExercise = false,
                     xpAwardedForExercise = false,
-                    listening = false,
-                    recognized = null,
-                    wrongTokenIds = emptySet(),
+                    pairs = it.pairs.copy(selectedRight = null),
+                    tokens = it.tokens.copy(typedText = "", wrongTokenIds = emptySet()),
+                    speech = it.speech.copy(listening = false, recognized = null),
                 )
             }
             when (exercise) {
                 is Exercise.Translate ->
                     _uiState.update {
                         it.copy(
-                            availableTokens =
-                                (exercise.correctTokens + exercise.distractorTokens)
-                                    .shuffled()
-                                    .mapIndexed { index, text -> IndexedToken(index, text) },
-                            chosenTokens = emptyList(),
-                            shuffledRights = emptyList(),
-                            matched = emptyMap(),
-                            clozeFilled = emptyMap(),
                             freeSpeaking = FreeSpeakingState(),
-                            selectedLeft = null,
-                            selectedRight = null,
+                            tokens =
+                                it.tokens.copy(
+                                    availableTokens =
+                                        (exercise.correctTokens + exercise.distractorTokens)
+                                            .shuffled()
+                                            .mapIndexed {
+                                                index,
+                                                text,
+                                                ->
+                                                IndexedToken(index, text)
+                                            },
+                                    chosenTokens = emptyList(),
+                                    clozeFilled = emptyMap(),
+                                ),
+                            pairs =
+                                it.pairs.copy(
+                                    shuffledRights = emptyList(),
+                                    matched = emptyMap(),
+                                    selectedLeft = null,
+                                    selectedRight = null,
+                                ),
                         )
                     }
                 is Exercise.OrderWords ->
                     _uiState.update {
                         it.copy(
-                            availableTokens =
-                                exercise.tokens
-                                    .shuffled()
-                                    .mapIndexed { index, text -> IndexedToken(index, text) },
-                            chosenTokens = emptyList(),
-                            shuffledRights = emptyList(),
-                            matched = emptyMap(),
-                            clozeFilled = emptyMap(),
                             freeSpeaking = FreeSpeakingState(),
-                            selectedLeft = null,
-                            selectedRight = null,
+                            tokens =
+                                it.tokens.copy(
+                                    availableTokens =
+                                        exercise.tokens
+                                            .shuffled()
+                                            .mapIndexed {
+                                                index,
+                                                text,
+                                                ->
+                                                IndexedToken(index, text)
+                                            },
+                                    chosenTokens = emptyList(),
+                                    clozeFilled = emptyMap(),
+                                ),
+                            pairs =
+                                it.pairs.copy(
+                                    shuffledRights = emptyList(),
+                                    matched = emptyMap(),
+                                    selectedLeft = null,
+                                    selectedRight = null,
+                                ),
                         )
                     }
                 is Exercise.MatchPairs -> preparePairs(exercise.pairs.size)
@@ -1265,35 +1295,36 @@ class LessonViewModel
                 is Exercise.ClozeDragDrop ->
                     _uiState.update {
                         it.copy(
-                            availableTokens = emptyList(),
-                            chosenTokens = emptyList(),
-                            shuffledRights = emptyList(),
-                            matched = emptyMap(),
-                            clozeFilled = emptyMap(),
                             freeSpeaking = FreeSpeakingState(),
-                            selectedLeft = null,
-                            selectedRight = null,
+                            tokens = it.tokens.copy(availableTokens = emptyList(), chosenTokens = emptyList(), clozeFilled = emptyMap()),
+                            pairs =
+                                it.pairs.copy(
+                                    shuffledRights = emptyList(),
+                                    matched = emptyMap(),
+                                    selectedLeft = null,
+                                    selectedRight = null,
+                                ),
                         )
                     }
                 else ->
                     _uiState.update {
                         it.copy(
-                            availableTokens = emptyList(),
-                            chosenTokens = emptyList(),
-                            shuffledRights = emptyList(),
-                            matched = emptyMap(),
-                            clozeFilled = emptyMap(),
                             freeSpeaking = FreeSpeakingState(),
-                            selectedLeft = null,
-                            selectedRight = null,
-                            listening = false,
-                            recognized = null,
+                            tokens = it.tokens.copy(availableTokens = emptyList(), chosenTokens = emptyList(), clozeFilled = emptyMap()),
+                            pairs =
+                                it.pairs.copy(
+                                    shuffledRights = emptyList(),
+                                    matched = emptyMap(),
+                                    selectedLeft = null,
+                                    selectedRight = null,
+                                ),
+                            speech = it.speech.copy(listening = false, recognized = null),
                         )
                     }
             }
         }
 
-        private fun isVoiceMuted(): Boolean = System.currentTimeMillis() < _uiState.value.voiceMutedUntilEpochMs
+        private fun isVoiceMuted(): Boolean = System.currentTimeMillis() < _uiState.value.speech.voiceMutedUntilEpochMs
 
         /** Avanza sin feedback tras omitir automáticamente un ejercicio de voz. */
         private fun advanceSilently(index: Int) {
@@ -1304,8 +1335,8 @@ class LessonViewModel
                     _uiState.update { it.copy(index = nextIndex, feedback = null) }
                     prepareExercise(nextIndex)
                 }
-                !state.correctingMistakes && state.mistakes.isNotEmpty() ->
-                    _uiState.update { it.copy(showMistakeReview = true, feedback = null) }
+                !state.result.correctingMistakes && state.result.mistakes.isNotEmpty() ->
+                    _uiState.update { it.copy(feedback = null, result = it.result.copy(showMistakeReview = true)) }
                 else -> finishLesson()
             }
         }
@@ -1314,14 +1345,15 @@ class LessonViewModel
         private fun preparePairs(total: Int) {
             _uiState.update {
                 it.copy(
-                    availableTokens = emptyList(),
-                    chosenTokens = emptyList(),
-                    shuffledRights = List(total) { index -> index }.shuffled(),
-                    matched = emptyMap(),
-                    clozeFilled = emptyMap(),
                     freeSpeaking = FreeSpeakingState(),
-                    selectedLeft = null,
-                    selectedRight = null,
+                    tokens = it.tokens.copy(availableTokens = emptyList(), chosenTokens = emptyList(), clozeFilled = emptyMap()),
+                    pairs =
+                        it.pairs.copy(
+                            shuffledRights = List(total) { index -> index }.shuffled(),
+                            matched = emptyMap(),
+                            selectedLeft = null,
+                            selectedRight = null,
+                        ),
                 )
             }
         }
@@ -1338,7 +1370,7 @@ class LessonViewModel
             val state = _uiState.value
             if (state.feedback != null || state.answerLocked || state.submitting) return
             val exercise = state.exercises.getOrNull(state.index) ?: return
-            val correction = state.correctingMistakes
+            val correction = state.result.correctingMistakes
             val assessment =
                 LessonAnswerEvaluator.assess(
                     exercise = exercise,
@@ -1426,7 +1458,7 @@ class LessonViewModel
                                     )
                                 }
                             val skippedDelta = if (skipped) 1 else 0
-                            val nextSkipped = current.skippedCount + skippedDelta
+                            val nextSkipped = current.result.skippedCount + skippedDelta
                             current.copy(
                                 feedback =
                                     FeedbackFactory.build(
@@ -1447,7 +1479,6 @@ class LessonViewModel
                                             grammarPoints = session?.lesson?.grammarPoints.orEmpty(),
                                         ),
                                     ),
-                                earnedXp = LessonScoring.awardXp(current.earnedXp, awardXp),
                                 xpAwardedForExercise =
                                     current.xpAwardedForExercise || (isCorrect && !skipped),
                                 // La remediación no toca corazones (ni cobros ni
@@ -1460,36 +1491,50 @@ class LessonViewModel
                                         current.exercises
                                     },
                                 combo = effects.nextCombo,
-                                correctCount = current.correctCount + effects.correctDelta,
-                                incorrectCount = current.incorrectCount + effects.incorrectDelta,
-                                skippedCount = nextSkipped,
-                                score =
-                                    LessonAnswerRules.score(
-                                        totalExercises = current.totalExercises,
-                                        skipped = nextSkipped,
-                                        correct = current.correctCount + effects.correctDelta,
-                                    ),
-                                mistakes =
-                                    if (effects.addMistake) {
-                                        current.mistakes + exercise
-                                    } else {
-                                        current.mistakes
-                                    },
-                                lessonCancelled = outcome.lessonCancelled || (consumed && !correction && sessionState.hearts == 0),
                                 answerLocked = true,
                                 submitting = false,
-                                heartConsumedForExercise = current.heartConsumedForExercise || consumed,
-                                mistakesCorrected = current.mistakesCorrected + if (correctedNow) 1 else 0,
-                                wrongTokenIds =
-                                    if (isCorrect || skipped) {
-                                        emptySet()
-                                    } else {
-                                        assessment.comparison
-                                            ?.wrongUserIndexes
-                                            ?.mapNotNull { index -> current.chosenTokens.getOrNull(index)?.id }
-                                            ?.toSet()
-                                            .orEmpty()
-                                    },
+                                heartConsumedForExercise =
+                                    current.heartConsumedForExercise || consumed,
+                                result =
+                                    current.result.copy(
+                                        earnedXp = LessonScoring.awardXp(current.result.earnedXp, awardXp),
+                                        correctCount =
+                                            current.result.correctCount + effects.correctDelta,
+                                        incorrectCount =
+                                            current.result.incorrectCount + effects.incorrectDelta,
+                                        skippedCount = nextSkipped,
+                                        score =
+                                            LessonAnswerRules.score(
+                                                totalExercises = current.result.totalExercises,
+                                                skipped = nextSkipped,
+                                                correct = current.result.correctCount + effects.correctDelta,
+                                            ),
+                                        mistakes =
+                                            if (effects.addMistake) {
+                                                current.result.mistakes + exercise
+                                            } else {
+                                                current.result.mistakes
+                                            },
+                                        lessonCancelled = outcome.lessonCancelled || (consumed && !correction && sessionState.hearts == 0),
+                                        mistakesCorrected =
+                                            current.result.mistakesCorrected + if (correctedNow) 1 else 0,
+                                    ),
+                                tokens =
+                                    current.tokens.copy(
+                                        wrongTokenIds =
+                                            if (isCorrect || skipped) {
+                                                emptySet()
+                                            } else {
+                                                assessment.comparison
+                                                    ?.wrongUserIndexes
+                                                    ?.mapNotNull { index ->
+                                                        current.tokens.chosenTokens
+                                                            .getOrNull(index)
+                                                            ?.id
+                                                    }?.toSet()
+                                                    .orEmpty()
+                                            },
+                                    ),
                             )
                         }
                         maybeRecoverHeart()
@@ -1502,12 +1547,7 @@ class LessonViewModel
                     }
                     is Result.Error ->
                         _uiState.update {
-                            it.copy(
-                                invalid = true,
-                                loading = false,
-                                submitting = false,
-                                answerLocked = false,
-                            )
+                            it.copy(invalid = true, loading = false, submitting = false, answerLocked = false)
                         }
                 }
             }
@@ -1544,33 +1584,30 @@ class LessonViewModel
         private suspend fun maybeRecoverHeart() {
             val state = _uiState.value
             // En la remediación no se tocan corazones, ni por racha.
-            if (state.correctingMistakes) return
+            if (state.result.correctingMistakes) return
             if (!ComboRules.shouldRecoverHeart(state.combo, state.hearts, HEARTS_MAX)) return
             val hearts = recoverHeartUseCase()
             if (hearts is Result.Success) {
                 sessionState.recoverHeart()
                 _uiState.update {
-                    it.copy(
-                        hearts = sessionState.hearts,
-                        heartRecoveredPulse = it.heartRecoveredPulse + 1,
-                    )
+                    it.copy(hearts = sessionState.hearts, heartRecoveredPulse = it.heartRecoveredPulse + 1)
                 }
             }
         }
 
         private fun finishLesson() {
             val state = _uiState.value
-            if (sessionState.finishing || state.lessonCancelled || state.finished) return
+            if (sessionState.finishing || state.result.lessonCancelled || state.result.finished) return
             sessionState.finishing = true
             sessionState.end()
             val accuracy =
                 LessonScoring.calculateAccuracy(
-                    totalExercises = (state.totalExercises - state.skippedCount).coerceAtLeast(0),
-                    firstTryCorrect = state.correctCount,
-                    mistakesCorrected = state.mistakesCorrected,
+                    totalExercises = (state.result.totalExercises - state.result.skippedCount).coerceAtLeast(0),
+                    firstTryCorrect = state.result.correctCount,
+                    mistakesCorrected = state.result.mistakesCorrected,
                 )
             val passed = LessonScoring.isLessonPassed(accuracy)
-            val earnedXp = LessonScoring.finalXp(state.earnedXp, cancelled = state.lessonCancelled)
+            val earnedXp = LessonScoring.finalXp(state.result.earnedXp, cancelled = state.result.lessonCancelled)
             val scorePercent = (accuracy * 100).roundToInt()
             viewModelScope.launch {
                 // Una lección no aprobada no marca el nodo como completado ni
@@ -1598,23 +1635,26 @@ class LessonViewModel
                 }
                 _uiState.update {
                     it.copy(
-                        finished = true,
-                        passed = passed,
-                        accuracy = accuracy,
-                        streakDays = habitStreak ?: it.streakDays,
-                        dailyXp = habitXp ?: it.dailyXp,
-                        dailyXpGoal = if (habitXp != null) DEFAULT_DAILY_XP_GOAL else it.dailyXpGoal,
-                        dueReviews = habitDue ?: it.dueReviews,
                         // Mismo valor que se acaba de persistir: el resumen y la
                         // racha/XP total no pueden discrepar (ADR-025).
-                        earnedXp = earnedXp,
                         feedback = null,
-                        showMistakeReview = false,
-                        score =
-                            LessonAnswerRules.score(
-                                totalExercises = it.totalExercises,
-                                skipped = it.skippedCount,
-                                correct = it.correctCount,
+                        result =
+                            it.result.copy(
+                                earnedXp = earnedXp,
+                                finished = true,
+                                passed = passed,
+                                accuracy = accuracy,
+                                streakDays = habitStreak ?: it.result.streakDays,
+                                dailyXp = habitXp ?: it.result.dailyXp,
+                                dailyXpGoal = if (habitXp != null) DEFAULT_DAILY_XP_GOAL else it.result.dailyXpGoal,
+                                dueReviews = habitDue ?: it.result.dueReviews,
+                                showMistakeReview = false,
+                                score =
+                                    LessonAnswerRules.score(
+                                        totalExercises = it.result.totalExercises,
+                                        skipped = it.result.skippedCount,
+                                        correct = it.result.correctCount,
+                                    ),
                             ),
                     )
                 }
@@ -1636,17 +1676,20 @@ class LessonViewModel
             _uiState.update {
                 it.copy(
                     loading = true,
-                    finished = false,
                     feedback = null,
-                    showMistakeReview = false,
-                    correctingMistakes = false,
-                    mistakes = emptyList(),
-                    mistakesCorrected = 0,
-                    passed = true,
-                    accuracy = 0f,
                     combo = 0,
                     heartRecoveredPulse = 0,
-                    wrongPair = null,
+                    result =
+                        it.result.copy(
+                            finished = false,
+                            showMistakeReview = false,
+                            correctingMistakes = false,
+                            mistakes = emptyList(),
+                            mistakesCorrected = 0,
+                            passed = true,
+                            accuracy = 0f,
+                        ),
+                    pairs = it.pairs.copy(wrongPair = null),
                 )
             }
             viewModelScope.launch {

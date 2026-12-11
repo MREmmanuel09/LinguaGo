@@ -97,7 +97,7 @@ class LessonViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(5, state.hearts)
         assertEquals(1, state.combo)
-        assertTrue(state.mistakes.isEmpty())
+        assertTrue(state.result.mistakes.isEmpty())
         assertTrue(state.feedback?.voiceSecondChance == true)
         assertTrue(state.feedback?.retryAvailable == true)
     }
@@ -116,7 +116,7 @@ class LessonViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(4, state.hearts)
         assertEquals(0, state.combo)
-        assertEquals(1, state.mistakes.size)
+        assertEquals(1, state.result.mistakes.size)
         assertFalse(state.feedback?.voiceSecondChance == true)
     }
 
@@ -163,13 +163,13 @@ class LessonViewModelTest {
         viewModel.advance()
 
         val state = viewModel.uiState.value
-        assertTrue(state.showMistakeReview)
-        assertFalse(state.finished)
+        assertTrue(state.result.showMistakeReview)
+        assertFalse(state.result.finished)
 
         // La X de salida cancela, no cierra con resultados.
         viewModel.cancelMistakeReview()
-        assertTrue(viewModel.uiState.value.lessonCancelled)
-        assertFalse(viewModel.uiState.value.finished)
+        assertTrue(viewModel.uiState.value.result.lessonCancelled)
+        assertFalse(viewModel.uiState.value.result.finished)
     }
 
     @Test
@@ -195,7 +195,7 @@ class LessonViewModelTest {
         viewModel.retry()
         viewModel.transcribeSpoken()
         viewModel.advance()
-        assertTrue(viewModel.uiState.value.showMistakeReview)
+        assertTrue(viewModel.uiState.value.result.showMistakeReview)
 
         // Corrige los dos en la revisión: 0 aciertos + 2 corregidos = 50 %.
         viewModel.retryMistakes()
@@ -207,8 +207,8 @@ class LessonViewModelTest {
         viewModel.advance()
 
         val state = viewModel.uiState.value
-        assertTrue(state.finished)
-        assertFalse(state.passed)
+        assertTrue(state.result.finished)
+        assertFalse(state.result.passed)
         assertEquals(0, complete.calls)
     }
 
@@ -267,8 +267,8 @@ class LessonViewModelTest {
         viewModel.advance()
 
         val state = viewModel.uiState.value
-        assertTrue(state.finished)
-        assertTrue(state.passed)
+        assertTrue(state.result.finished)
+        assertTrue(state.result.passed)
         assertEquals(1, complete.calls)
     }
 
@@ -294,21 +294,21 @@ class LessonViewModelTest {
 
             viewModel.selectLeft(0)
             viewModel.selectRight(0)
-            assertEquals(mapOf(0 to 0), viewModel.uiState.value.matched)
+            assertEquals(mapOf(0 to 0), viewModel.uiState.value.pairs.matched)
 
             viewModel.selectLeft(2)
             viewModel.selectRight(1)
 
             assertEquals(4, viewModel.uiState.value.hearts)
             assertEquals(0, viewModel.uiState.value.combo)
-            assertEquals(mapOf(0 to 0), viewModel.uiState.value.matched)
-            assertNotNull(viewModel.uiState.value.wrongPair)
+            assertEquals(mapOf(0 to 0), viewModel.uiState.value.pairs.matched)
+            assertNotNull(viewModel.uiState.value.pairs.wrongPair)
 
             advanceUntilIdle()
 
-            assertNull(viewModel.uiState.value.wrongPair)
-            assertNull(viewModel.uiState.value.selectedLeft)
-            assertNull(viewModel.uiState.value.selectedRight)
+            assertNull(viewModel.uiState.value.pairs.wrongPair)
+            assertNull(viewModel.uiState.value.pairs.selectedLeft)
+            assertNull(viewModel.uiState.value.pairs.selectedRight)
         }
 
     @Test
@@ -343,9 +343,9 @@ class LessonViewModelTest {
         viewModel.advance()
 
         val state = viewModel.uiState.value
-        assertTrue(state.finished)
-        assertEquals(3, state.streakDays)
-        assertEquals(70, state.dailyXp)
+        assertTrue(state.result.finished)
+        assertEquals(3, state.result.streakDays)
+        assertEquals(70, state.result.dailyXp)
     }
 
     private fun matchPairs(
@@ -476,13 +476,13 @@ class LessonViewModelTest {
         viewModel.advance()
 
         val state = viewModel.uiState.value
-        assertEquals(3, state.totalExercises)
-        assertEquals(1, state.correctCount)
+        assertEquals(3, state.result.totalExercises)
+        assertEquals(1, state.result.correctCount)
         assertTrue(
             LessonScoring.countsConsistent(
-                totalExercises = state.totalExercises,
-                firstTryCorrect = state.correctCount,
-                missedOrSkipped = LessonScoring.missedOrSkipped(state.totalExercises, state.correctCount),
+                totalExercises = state.result.totalExercises,
+                firstTryCorrect = state.result.correctCount,
+                missedOrSkipped = LessonScoring.missedOrSkipped(state.result.totalExercises, state.result.correctCount),
             ),
         )
         // Solo el fallo costó una vida; la omisión fue gratis.
@@ -518,7 +518,7 @@ class LessonViewModelTest {
         assertNull(state.feedback)
         assertTrue(state.freeSpeakingWritten)
         // Solo se omitió e1: la producción oral no se auto-omite.
-        assertEquals(1, state.skippedCount)
+        assertEquals(1, state.result.skippedCount)
     }
 
     @Test
@@ -602,7 +602,7 @@ class LessonViewModelTest {
             viewModel.selectRight(2)
 
             // Los tres pares quedan en verde antes del sheet.
-            assertEquals(3, viewModel.uiState.value.matched.size)
+            assertEquals(3, viewModel.uiState.value.pairs.matched.size)
             assertNull(viewModel.uiState.value.feedback)
 
             advanceTimeBy(450)
@@ -633,7 +633,7 @@ class LessonViewModelTest {
         viewModel.transcribeSpoken()
         assertEquals(2, viewModel.uiState.value.exercises.size)
         viewModel.advance()
-        assertTrue(viewModel.uiState.value.finished)
+        assertTrue(viewModel.uiState.value.result.finished)
     }
 
     @Test
@@ -656,12 +656,12 @@ class LessonViewModelTest {
 
         assertEquals(5, viewModel.uiState.value.hearts)
         assertEquals(0, viewModel.uiState.value.combo)
-        assertTrue(viewModel.uiState.value.voiceMutedUntilEpochMs > 0)
+        assertTrue(viewModel.uiState.value.speech.voiceMutedUntilEpochMs > 0)
 
         viewModel.advance()
 
         // e2 (voz) se omite en silencio y queda e3 (opción múltiple).
-        assertEquals(2, viewModel.uiState.value.skippedCount)
+        assertEquals(2, viewModel.uiState.value.result.skippedCount)
         assertEquals(2, viewModel.uiState.value.index)
         assertNull(viewModel.uiState.value.feedback)
         assertEquals(5, viewModel.uiState.value.hearts)
@@ -684,7 +684,7 @@ class LessonViewModelTest {
         assertEquals(before, viewModel.uiState.value.hearts)
         viewModel.advance()
 
-        assertTrue(viewModel.uiState.value.finished)
+        assertTrue(viewModel.uiState.value.result.finished)
     }
 
     @Test
@@ -727,10 +727,13 @@ class LessonViewModelTest {
         assertTrue(feedback?.nearMissSecondChance == true)
         assertEquals(5, state.hearts)
         assertEquals(0, state.combo)
-        assertTrue(state.mistakes.isEmpty())
+        assertTrue(state.result.mistakes.isEmpty())
         assertNull(feedback?.correctAnswer)
         assertTrue(feedback?.retryAvailable == true)
-        val wrong = state.chosenTokens.filter { token -> token.id in state.wrongTokenIds }.map { token -> token.text }
+        val wrong =
+            state.tokens.chosenTokens
+                .filter { token -> token.id in state.tokens.wrongTokenIds }
+                .map { token -> token.text }
         assertEquals(listOf("use", "to"), wrong)
     }
 
@@ -747,7 +750,7 @@ class LessonViewModelTest {
 
         val state = viewModel.uiState.value
         assertEquals(4, state.hearts)
-        assertEquals(1, state.mistakes.size)
+        assertEquals(1, state.result.mistakes.size)
         assertFalse(state.feedback?.nearMissSecondChance == true)
     }
 
@@ -786,7 +789,9 @@ class LessonViewModelTest {
 
     private fun LessonViewModel.enterTokens(text: String) {
         text.split(' ').filter { word -> word.isNotBlank() }.forEach { word ->
-            val token = uiState.value.availableTokens.firstOrNull { candidate -> candidate.text.equals(word, ignoreCase = true) }
+            val token =
+                uiState.value.tokens.availableTokens
+                    .firstOrNull { candidate -> candidate.text.equals(word, ignoreCase = true) }
             if (token != null) toggleToken(token.id)
         }
     }

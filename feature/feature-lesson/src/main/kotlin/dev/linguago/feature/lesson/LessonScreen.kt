@@ -135,7 +135,7 @@ fun LessonScreen(
     BackHandler {
         when {
             uiState.briefVisible -> viewModel.beginLesson()
-            uiState.finished || uiState.invalid || uiState.lessonCancelled -> onExit()
+            uiState.result.finished || uiState.invalid || uiState.result.lessonCancelled -> onExit()
             else -> requestExit()
         }
     }
@@ -309,8 +309,8 @@ private fun LessonContent(
     modifier: Modifier = Modifier,
 ) {
     val feedback = LocalInteractionFeedback.current
-    LaunchedEffect(uiState.finished) {
-        if (uiState.finished) feedback.play(FeedbackCue.COMPLETE)
+    LaunchedEffect(uiState.result.finished) {
+        if (uiState.result.finished) feedback.play(FeedbackCue.COMPLETE)
     }
     var previousHearts by remember { mutableIntStateOf(uiState.hearts) }
     LaunchedEffect(uiState.hearts) {
@@ -320,27 +320,27 @@ private fun LessonContent(
     when {
         uiState.loading -> Loading(modifier)
         uiState.invalid -> Invalid(modifier, onExit)
-        uiState.lessonCancelled -> CancelledLessonSheet(xpLost = uiState.earnedXp, onExit = onExit, modifier = modifier)
-        uiState.finished ->
+        uiState.result.lessonCancelled -> CancelledLessonSheet(xpLost = uiState.result.earnedXp, onExit = onExit, modifier = modifier)
+        uiState.result.finished ->
             RewardSheet(
-                xpEarned = uiState.earnedXp,
+                xpEarned = uiState.result.earnedXp,
                 // Conteo exacto: aciertos + errores/omisiones = total real.
-                correct = uiState.correctCount,
-                incorrect = LessonScoring.missedOrSkipped(uiState.totalExercises, uiState.correctCount),
-                percentage = (uiState.accuracy * 100).roundToInt(),
-                passed = uiState.passed,
+                correct = uiState.result.correctCount,
+                incorrect = LessonScoring.missedOrSkipped(uiState.result.totalExercises, uiState.result.correctCount),
+                percentage = (uiState.result.accuracy * 100).roundToInt(),
+                passed = uiState.result.passed,
                 onRetry = onRetakeLesson,
                 onContinue = onExit,
-                streakDays = uiState.streakDays,
-                dailyXp = uiState.dailyXp,
-                dailyXpGoal = uiState.dailyXpGoal,
-                dueReviewCount = uiState.dueReviews,
+                streakDays = uiState.result.streakDays,
+                dailyXp = uiState.result.dailyXp,
+                dailyXpGoal = uiState.result.dailyXpGoal,
+                dueReviewCount = uiState.result.dueReviews,
                 modifier = modifier,
             )
-        uiState.showMistakeReview ->
+        uiState.result.showMistakeReview ->
             MistakeReviewSheet(
-                mistakeCount = uiState.mistakes.size,
-                total = uiState.totalExercises,
+                mistakeCount = uiState.result.mistakes.size,
+                total = uiState.result.totalExercises,
                 onRetry = onRetryMistakes,
                 onCancel = onDismissMistakes,
                 modifier = modifier,
@@ -459,21 +459,21 @@ private fun ExerciseStage(
             },
         )
     }
-    var lastChosenCount by remember(uiState.index) { mutableIntStateOf(uiState.chosenTokens.size) }
-    LaunchedEffect(uiState.chosenTokens.size, uiState.index) {
+    var lastChosenCount by remember(uiState.index) { mutableIntStateOf(uiState.tokens.chosenTokens.size) }
+    LaunchedEffect(uiState.tokens.chosenTokens.size, uiState.index) {
         when {
-            uiState.chosenTokens.size > lastChosenCount -> feedback.play(FeedbackCue.SNAP)
-            uiState.chosenTokens.size < lastChosenCount -> feedback.play(FeedbackCue.DESELECT)
+            uiState.tokens.chosenTokens.size > lastChosenCount -> feedback.play(FeedbackCue.SNAP)
+            uiState.tokens.chosenTokens.size < lastChosenCount -> feedback.play(FeedbackCue.DESELECT)
         }
-        lastChosenCount = uiState.chosenTokens.size
+        lastChosenCount = uiState.tokens.chosenTokens.size
     }
-    var lastMatchedCount by remember(uiState.index) { mutableIntStateOf(uiState.matched.size) }
-    LaunchedEffect(uiState.matched.size, uiState.index) {
+    var lastMatchedCount by remember(uiState.index) { mutableIntStateOf(uiState.pairs.matched.size) }
+    LaunchedEffect(uiState.pairs.matched.size, uiState.index) {
         when {
-            uiState.matched.size > lastMatchedCount -> feedback.play(FeedbackCue.SNAP)
-            uiState.matched.size < lastMatchedCount -> feedback.play(FeedbackCue.DESELECT)
+            uiState.pairs.matched.size > lastMatchedCount -> feedback.play(FeedbackCue.SNAP)
+            uiState.pairs.matched.size < lastMatchedCount -> feedback.play(FeedbackCue.DESELECT)
         }
-        lastMatchedCount = uiState.matched.size
+        lastMatchedCount = uiState.pairs.matched.size
     }
 
     Column(
@@ -524,7 +524,7 @@ private fun ExerciseStage(
         // Al aparecer el feedback inferior el área visible se encoge: desplaza
         // el contenido para que la transcripción reconocida quede justo encima
         // del sheet en vez de quedar tapada.
-        LaunchedEffect(uiState.feedback, uiState.recognized) {
+        LaunchedEffect(uiState.feedback, uiState.speech.recognized) {
             if (uiState.feedback != null) exerciseScroll.animateScrollTo(exerciseScroll.maxValue)
         }
         Column(
@@ -600,16 +600,16 @@ private fun ExerciseStage(
             feedback = uiState.feedback,
             exercise = exercise,
             selectedOption = uiState.selectedOption,
-            chosenCount = uiState.chosenTokens.size,
-            listening = uiState.listening,
+            chosenCount = uiState.tokens.chosenTokens.size,
+            listening = uiState.speech.listening,
             clozeComplete =
                 exercise is Exercise.ClozeDragDrop &&
                     exercise.blanks.isNotEmpty() &&
-                    uiState.clozeFilled.size == exercise.blanks.size,
+                    uiState.tokens.clozeFilled.size == exercise.blanks.size,
             freeSpeakingReady =
                 exercise is Exercise.FreeSpeakingPrompt && uiState.freeSpeaking.transcript != null,
             freeSpeakingComplete = uiState.canSubmitFreeSpeaking,
-            typedTextReady = uiState.typedText.isNotBlank(),
+            typedTextReady = uiState.tokens.typedText.isNotBlank(),
             glossary = uiState.glossary,
             onSubmitSelection = onSubmitSelection,
             onSubmitTokens = onSubmitTokens,
@@ -726,9 +726,9 @@ private fun Renderer(
                     title = "",
                     onPlay = onPlayAudio,
                     onPlayAtSpeed = onPlayAtSpeed,
-                    enabled = uiState.audioAvailable,
-                    speaking = uiState.speaking,
-                    loading = uiState.audioLoading,
+                    enabled = uiState.speech.audioAvailable,
+                    speaking = uiState.speech.speaking,
+                    loading = uiState.speech.audioLoading,
                 )
                 OptionsStep(
                     prompt = "¿Qué escuchaste?",
@@ -746,13 +746,13 @@ private fun Renderer(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AudioOnlyPromptPanel(
                     question = exercise.question,
-                    audioAvailable = uiState.audioAvailable,
+                    audioAvailable = uiState.speech.audioAvailable,
                     allowSlowPlayback = exercise.allowSlowPlayback || uiState.feedback != null,
                     transcript = exercise.audioText,
                     revealTranscript = uiState.feedback?.correctAnswer != null,
                     onPlay = onPlayAudio,
                     onPlayAtSpeed = onPlayAtSpeed,
-                    speaking = uiState.speaking,
+                    speaking = uiState.speech.speaking,
                 )
                 OptionsStep(
                     prompt = "¿Qué escuchaste?",
@@ -769,33 +769,33 @@ private fun Renderer(
         is Exercise.ListenType ->
             TypePanel(
                 audioTitle = "",
-                value = uiState.typedText,
+                value = uiState.tokens.typedText,
                 onValueChange = onTypedTextChange,
                 onPlay = onPlayAudio,
                 onPlayAtSpeed = onPlayAtSpeed,
-                audioEnabled = uiState.audioAvailable,
+                audioEnabled = uiState.speech.audioAvailable,
                 enabled = !uiState.answerLocked,
-                speaking = uiState.speaking,
-                audioLoading = uiState.audioLoading,
+                speaking = uiState.speech.speaking,
+                audioLoading = uiState.speech.audioLoading,
                 context = uiState.lessonTitle,
             )
         is Exercise.SpeakRepeat ->
             SpeechPanel(
                 target = exercise.targetPhrase,
-                listening = uiState.listening,
-                recognized = uiState.recognized,
-                audioAvailable = uiState.audioAvailable,
-                speechAvailable = uiState.speechAvailable,
+                listening = uiState.speech.listening,
+                recognized = uiState.speech.recognized,
+                audioAvailable = uiState.speech.audioAvailable,
+                speechAvailable = uiState.speech.speechAvailable,
                 answerLocked = uiState.answerLocked,
                 glossary = uiState.glossary,
                 onPlay = onPlayAudio,
                 onPlayAtSpeed = onPlayAtSpeed,
                 onRecord = onSpeakRequest,
                 onStop = onStopSpeech,
-                speaking = uiState.speaking,
+                speaking = uiState.speech.speaking,
                 micPermissionDenied = micPermissionDenied,
-                audioLoading = uiState.audioLoading,
-                speechLoading = uiState.speechLoading,
+                audioLoading = uiState.speech.audioLoading,
+                speechLoading = uiState.speech.speechLoading,
                 voiceAttempts = uiState.retryCount,
                 context = uiState.lessonTitle,
             )
@@ -814,8 +814,8 @@ private fun Renderer(
                 result = uiState.feedback?.takeIf { !it.skipped }?.isCorrect,
                 sourcePhrase = exercise.sourcePhrase,
                 audioText = exercise.audioText,
-                audioAvailable = uiState.audioAvailable,
-                speaking = uiState.speaking,
+                audioAvailable = uiState.speech.audioAvailable,
+                speaking = uiState.speech.speaking,
                 onPlay = onPlayAudio,
                 onPlayAtSpeed = onPlayAtSpeed,
                 onToggleToken = onToggleToken,
@@ -823,15 +823,15 @@ private fun Renderer(
         is Exercise.MatchPairs ->
             PuzzleMatchBoard(
                 pairs = exercise.pairs.map { pair -> PuzzlePairUi(left = pair.left, right = pair.right) },
-                shuffledRights = uiState.shuffledRights,
-                selectedLeft = uiState.selectedLeft,
-                selectedRight = uiState.selectedRight,
-                matched = uiState.matched,
+                shuffledRights = uiState.pairs.shuffledRights,
+                selectedLeft = uiState.pairs.selectedLeft,
+                selectedRight = uiState.pairs.selectedRight,
+                matched = uiState.pairs.matched,
                 onSelectLeft = onMatchLeft,
                 onMatchRight = onMatchRight,
                 instructions = "Une cada frase con su equivalente",
                 enabled = !uiState.answerLocked,
-                wrongPair = uiState.wrongPair,
+                wrongPair = uiState.pairs.wrongPair,
                 glossary = uiState.glossary,
             )
         is Exercise.SemanticMatch ->
@@ -845,22 +845,22 @@ private fun Renderer(
                             rightDetail = pair.nuance,
                         )
                     },
-                shuffledRights = uiState.shuffledRights,
-                selectedLeft = uiState.selectedLeft,
-                selectedRight = uiState.selectedRight,
-                matched = uiState.matched,
+                shuffledRights = uiState.pairs.shuffledRights,
+                selectedLeft = uiState.pairs.selectedLeft,
+                selectedRight = uiState.pairs.selectedRight,
+                matched = uiState.pairs.matched,
                 onSelectLeft = onMatchLeft,
                 onMatchRight = onMatchRight,
                 instructions = exercise.instructions ?: "Empareja cada expresión con su equivalente",
                 enabled = !uiState.answerLocked,
-                wrongPair = uiState.wrongPair,
+                wrongPair = uiState.pairs.wrongPair,
                 glossary = uiState.glossary,
             )
         is Exercise.ClozeDragDrop ->
             ClozeDragDropBoard(
                 segments = remember(exercise.id) { ClozePassageParser.parse(exercise.passage) },
                 options = exercise.blanks.flatMap { blank -> blank.options }.distinct(),
-                filled = uiState.clozeFilled,
+                filled = uiState.tokens.clozeFilled,
                 onAssign = onFillCloze,
                 onClearBlank = onClearCloze,
                 enabled = !uiState.answerLocked,
@@ -869,7 +869,7 @@ private fun Renderer(
         is Exercise.FreeSpeakingPrompt ->
             FreeSpeakingPanel(
                 prompt = exercise.prompt,
-                speechAvailable = uiState.speechAvailable,
+                speechAvailable = uiState.speech.speechAvailable,
                 recording = uiState.freeSpeaking.recording,
                 waveform = uiState.freeSpeaking.waveform,
                 liveKeywords = uiState.freeSpeaking.liveKeywords,
@@ -881,7 +881,7 @@ private fun Renderer(
                 modelAnswer = exercise.modelAnswer,
                 criteria = exercise.selfAssessmentCriteria,
                 selfAssessment = uiState.freeSpeaking.selfAssessment,
-                audioAvailable = uiState.audioAvailable,
+                audioAvailable = uiState.speech.audioAvailable,
                 enabled = !uiState.answerLocked,
                 glossary = uiState.glossary,
                 onStart = onFreeSpeakStart,
@@ -889,7 +889,7 @@ private fun Renderer(
                 onStop = onFreeSpeakStop,
                 minExpectedWords = FreeSpeakingRules.minExpectedWords(exercise.modelAnswer),
                 writtenMode = uiState.freeSpeakingWritten,
-                canSpeak = uiState.speechAvailable && !uiState.voiceMuted,
+                canSpeak = uiState.speech.speechAvailable && !uiState.voiceMuted,
                 writtenText = uiState.freeSpeaking.writtenText,
                 onWrittenTextChange = onFreeSpeakWrittenChange,
                 onWrittenModeChange = onFreeSpeakModeChange,
@@ -1708,7 +1708,7 @@ private fun TokenBoard(
             color = MaterialTheme.colorScheme.onBackground,
         )
         ChosenTokensArea(
-            tokens = uiState.chosenTokens,
+            tokens = uiState.tokens.chosenTokens,
             hint = "Toca las palabras para construir la frase",
             answerLocked = answerLocked,
             gradedStatus = gradedStatus,
@@ -1720,7 +1720,7 @@ private fun TokenBoard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            uiState.availableTokens.forEach { token ->
+            uiState.tokens.availableTokens.forEach { token ->
                 TokenChip(
                     token = token.text,
                     selected = false,
@@ -1773,11 +1773,11 @@ private fun OrderWordsBoard(
                 onPlayAtSpeed = onPlayAtSpeed,
                 enabled = audioAvailable,
                 speaking = speaking,
-                loading = uiState.audioLoading,
+                loading = uiState.speech.audioLoading,
             )
         }
         ChosenTokensArea(
-            tokens = uiState.chosenTokens,
+            tokens = uiState.tokens.chosenTokens,
             hint = "Toca las palabras de abajo para ordenar la frase",
             answerLocked = answerLocked,
             gradedStatus = gradedStatus,
@@ -1789,7 +1789,7 @@ private fun OrderWordsBoard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            uiState.availableTokens.forEach { token ->
+            uiState.tokens.availableTokens.forEach { token ->
                 TokenChip(
                     token = token.text,
                     selected = false,
@@ -1849,10 +1849,13 @@ private fun LessonScreenPreview() {
                             correctIndex = 0,
                         ),
                     ),
-                availableTokens =
-                    listOf(
-                        IndexedToken(0, "hola"),
-                        IndexedToken(1, "mundo"),
+                tokens =
+                    TokensState(
+                        availableTokens =
+                            listOf(
+                                IndexedToken(0, "hola"),
+                                IndexedToken(1, "mundo"),
+                            ),
                     ),
             )
         ExerciseStage(
