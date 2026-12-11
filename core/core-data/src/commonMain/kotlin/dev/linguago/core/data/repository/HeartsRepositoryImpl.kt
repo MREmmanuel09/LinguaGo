@@ -12,6 +12,7 @@ import dev.linguago.core.domain.hearts.HeartsRules
 import dev.linguago.core.domain.hearts.HeartsState
 import dev.linguago.core.domain.repository.HeartsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
@@ -35,7 +36,7 @@ public class HeartsRepositoryImpl
                 .map { entity ->
                     val now = nowEpochSecond()
                     HeartsRules.regenerated(entity?.toDomain() ?: HeartsRules.initial(now), now)
-                }
+                }.distinctUntilChanged()
 
         override suspend fun current(): Result<HeartsState> =
             withContext(dispatchers.io) {

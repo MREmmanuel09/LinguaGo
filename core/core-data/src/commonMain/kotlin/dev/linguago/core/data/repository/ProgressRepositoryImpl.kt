@@ -27,6 +27,7 @@ import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.streak.StreakRules
 import dev.linguago.core.domain.sync.mergedWith
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.DateTimeUnit
@@ -51,7 +52,11 @@ public class ProgressRepositoryImpl
         private val dispatchers: DispatcherProvider,
     ) : ProgressRepository {
         override fun observeStreak(): Flow<StreakState> =
-            database.streakProgressDao().observe().map { entity -> entity?.toDomain() ?: StreakState.zero() }
+            database
+                .streakProgressDao()
+                .observe()
+                .map { entity -> entity?.toDomain() ?: StreakState.zero() }
+                .distinctUntilChanged()
 
         override fun observeGems(): Flow<Int> = gemsStore.observe()
 
