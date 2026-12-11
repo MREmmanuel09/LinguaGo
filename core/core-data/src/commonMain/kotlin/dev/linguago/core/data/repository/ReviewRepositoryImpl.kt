@@ -18,6 +18,7 @@ import dev.linguago.core.domain.model.WordProgress
 import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.repository.ReviewRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
@@ -85,14 +86,14 @@ public class ReviewRepositoryImpl
         override fun observeDueCount(courseId: CourseId): Flow<Int> =
             database
                 .wordProgressDao()
-                .observeAll(courseId.value)
-                .map { entities -> entities.count { it.isDueAt(Clock.System.now().toEpochMilliseconds()) } }
+                .observeDueCount(courseId.value, Clock.System.now().toEpochMilliseconds())
+                .distinctUntilChanged()
 
         override fun observeTotalCount(courseId: CourseId): Flow<Int> =
             database
                 .wordProgressDao()
-                .observeAll(courseId.value)
-                .map { entities -> entities.size }
+                .observeTotalCount(courseId.value)
+                .distinctUntilChanged()
 
         override suspend fun due(
             courseId: CourseId,
@@ -104,9 +105,7 @@ public class ReviewRepositoryImpl
                     val dueCards =
                         database
                             .wordProgressDao()
-                            .loadAll(courseId.value)
-                            .filter { entity -> entity.isDueAt(nowMillis) }
-                            .take(limit)
+                            .loadDue(courseId.value, nowMillis, limit)
                             .map { entity -> entity.toDomain() }
                     Result.success(dueCards)
                 } catch (error: Exception) {
@@ -139,8 +138,6 @@ public class ReviewRepositoryImpl
                     Result.error(LinguaError.Unknown)
                 }
             }
-
-        private fun WordProgressEntity.isDueAt(nowMillis: Long): Boolean = nextReviewEpochMillis <= nowMillis
 
         private fun WordProgressEntity.toDomain(): WordProgress =
             WordProgress(

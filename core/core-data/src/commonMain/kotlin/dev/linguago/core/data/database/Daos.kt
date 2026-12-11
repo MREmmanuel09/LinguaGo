@@ -48,6 +48,29 @@ public interface WordProgressDao {
     @Query("SELECT * FROM word_progress WHERE courseId = :courseId ORDER BY nextReviewEpochMillis ASC")
     public suspend fun loadAll(courseId: String): List<WordProgressEntity>
 
+    /** Vencidas en SQL (con LIMIT): evita materializar todo el mazo. */
+    @Query(
+        "SELECT * FROM word_progress WHERE courseId = :courseId AND nextReviewEpochMillis <= :nowMillis " +
+            "ORDER BY nextReviewEpochMillis ASC LIMIT :limit",
+    )
+    public suspend fun loadDue(
+        courseId: String,
+        nowMillis: Long,
+        limit: Int,
+    ): List<WordProgressEntity>
+
+    /** Recuento de vencidas hecho en SQL en vez de en memoria. */
+    @Query(
+        "SELECT COUNT(*) FROM word_progress WHERE courseId = :courseId AND nextReviewEpochMillis <= :nowMillis",
+    )
+    public fun observeDueCount(
+        courseId: String,
+        nowMillis: Long,
+    ): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM word_progress WHERE courseId = :courseId")
+    public fun observeTotalCount(courseId: String): Flow<Int>
+
     /** Lectura puntual de todo el mazo para snapshots (ADR-050). */
     @Query("SELECT * FROM word_progress ORDER BY courseId ASC, word ASC")
     public suspend fun snapshotAll(): List<WordProgressEntity>
