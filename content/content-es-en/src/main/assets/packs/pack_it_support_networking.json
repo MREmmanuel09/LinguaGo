@@ -1,0 +1,314 @@
+{
+  "schemaVersion": 1,
+  "packId": "pack_it_support_networking",
+  "courseId": "it_support_networking_b1",
+  "title": "Inglés Técnico: Soporte TI y Redes",
+  "level": "B1",
+  "version": 1,
+  "units": [
+    {
+      "id": "it-u1",
+      "title": "Diagnóstico físico y lógico de redes",
+      "lessons": [
+        {
+          "id": "it-u1-l1",
+          "title": "Capa física: switch, router y cableado estructurado",
+          "cefrLevel": "B1",
+          "scenario": "Un compañero del aula de cómputo reporta que un equipo no tiene red.",
+          "canDo": "Puedo describir la topología básica y verificar el cableado antes de escalar.",
+          "exercises": [
+            {
+              "type": "MultipleChoice",
+              "id": "it-u1-l1-e1",
+              "question": "Which device forwards frames inside the same local network using MAC addresses?",
+              "options": ["switch", "router", "gateway", "repeater"],
+              "correctIndex": 0,
+              "feedbackOnError": {
+                "type": "vocabulary",
+                "explanation": "Un switch conmuta tramas dentro de la LAN con direcciones MAC; el router enruta paquetes entre redes IP distintas."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "El switch opera en la capa 2 y usa la tabla MAC para decidir por qué puerto reenviar cada trama."
+              }
+            },
+            {
+              "type": "MatchPairs",
+              "id": "it-u1-l1-e2",
+              "pairs": [
+                {"left": "switch", "right": "conmutador"},
+                {"left": "router", "right": "enrutador"},
+                {"left": "patch panel", "right": "panel de parcheo"},
+                {"left": "access point", "right": "punto de acceso"}
+              ],
+              "feedbackOnError": {
+                "type": "vocabulary",
+                "explanation": "Cada dispositivo tiene su término en español: switch→conmutador, router→enrutador, patch panel→panel de parcheo y access point→punto de acceso."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Los cuatro términos nombran equipos de red: conmutador, enrutador, panel de parcheo y punto de acceso."
+              }
+            },
+            {
+              "type": "ListenType",
+              "id": "it-u1-l1-e3",
+              "transcription": "Connect the patch cable to the switch port.",
+              "audioText": "Connect the patch cable to the switch port.",
+              "feedbackOnError": {
+                "type": "spelling",
+                "explanation": "Escucha con cuidado: 'patch cable' es «cable de parcheo» y 'switch port' es «puerto del switch»."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "La frase pide conectar el cable de parcheo al puerto del switch."
+              }
+            },
+            {
+              "type": "OrderWords",
+              "id": "it-u1-l1-e4",
+              "sourcePhrase": "El switch está conectado al router.",
+              "tokens": ["The", "switch", "is", "connected", "to", "the", "router"],
+              "answerTokens": ["The", "switch", "is", "connected", "to", "the", "router"],
+              "feedbackOnError": {
+                "type": "word_order",
+                "explanation": "En inglés el orden es sujeto + verbo + complemento: 'The switch is connected to the router'."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Orden correcto: sujeto ('The switch'), verbo ('is connected') y complemento ('to the router')."
+              }
+            }
+          ]
+        },
+        {
+          "id": "it-u1-l2",
+          "title": "Direccionamiento IP y diagnóstico con ping y traceroute",
+          "cefrLevel": "B1",
+          "scenario": "Un usuario no llega a la intranet y sospechas de un problema de direccionamiento.",
+          "canDo": "Puedo comprobar conectividad y ruta antes de tocar la configuración del equipo.",
+          "exercises": [
+            {
+              "type": "MultipleChoice",
+              "id": "it-u1-l2-e1",
+              "question": "Which command shows the path that packets take to a remote host?",
+              "options": ["traceroute", "ping", "ipconfig", "netstat"],
+              "correctIndex": 0,
+              "feedbackOnError": {
+                "type": "vocabulary",
+                "explanation": "traceroute muestra la ruta salto a salto; ping solo comprueba si el destino responde."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "traceroute envía sondas con TTL creciente y muestra cada salto de la ruta."
+              }
+            },
+            {
+              "type": "MatchPairs",
+              "id": "it-u1-l2-e2",
+              "pairs": [
+                {"left": "DHCP", "right": "asigna direcciones IP automáticamente"},
+                {"left": "VLAN", "right": "segmento lógico de la red"},
+                {"left": "ping", "right": "prueba de conectividad"},
+                {"left": "traceroute", "right": "ruta salto a salto"}
+              ],
+              "feedbackOnError": {
+                "type": "vocabulary",
+                "explanation": "DHCP entrega direcciones, la VLAN segmenta, ping prueba conectividad y traceroute dibuja la ruta."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Cada término resume una función: direccionamiento (DHCP), segmentación (VLAN), conectividad (ping) y ruta (traceroute)."
+              }
+            },
+            {
+              "type": "ListenType",
+              "id": "it-u1-l2-e3",
+              "transcription": "The server has a static IP address.",
+              "audioText": "The server has a static IP address.",
+              "feedbackOnError": {
+                "type": "spelling",
+                "explanation": "'static' se refiere a una IP fija y 'address' se escribe con doble d y doble s."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "La frase indica que el servidor usa una dirección IP fija."
+              }
+            },
+            {
+              "type": "OrderWords",
+              "id": "it-u1-l2-e4",
+              "sourcePhrase": "La VLAN 20 usa la puerta de enlace 192.168.20.1.",
+              "tokens": ["The", "VLAN", "20", "uses", "the", "gateway", "192.168.20.1"],
+              "answerTokens": ["The", "VLAN", "20", "uses", "the", "gateway", "192.168.20.1"],
+              "feedbackOnError": {
+                "type": "word_order",
+                "explanation": "Ordena: artículo + sujeto ('The VLAN 20') + verbo ('uses') + objeto ('the gateway 192.168.20.1')."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "La frase queda: 'The VLAN 20 uses the gateway 192.168.20.1'."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "it-u2",
+      "title": "Soporte técnico N1 a usuarios internos",
+      "lessons": [
+        {
+          "id": "it-u2-l1",
+          "title": "Tickets e incidencias de Windows y Microsoft 365",
+          "cefrLevel": "B1",
+          "scenario": "Un usuario abre un ticket porque no puede entrar en Microsoft 365.",
+          "canDo": "Puedo leer un ticket, reproducir el fallo y pedir la información mínima antes de actuar.",
+          "exercises": [
+            {
+              "type": "MultipleChoice",
+              "id": "it-u2-l1-e1",
+              "question": "A user cannot sign in to Microsoft 365. What is the first step?",
+              "options": ["Check the ticket details", "Reinstall the operating system", "Replace the user's computer", "Reset the admin password"],
+              "correctIndex": 0,
+              "feedbackOnError": {
+                "type": "comprehension",
+                "explanation": "Antes de reinstalar o reemplazar equipos, revisa el ticket: usuario, error exacto y alcance del problema."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Leer el ticket primero acota el problema y evita soluciones costosas o irreversibles."
+              }
+            },
+            {
+              "type": "MatchPairs",
+              "id": "it-u2-l1-e2",
+              "pairs": [
+                {"left": "ticket", "right": "incidencia"},
+                {"left": "escalate", "right": "escalar"},
+                {"left": "workaround", "right": "solución temporal"},
+                {"left": "outage", "right": "caída del servicio"}
+              ],
+              "feedbackOnError": {
+                "type": "vocabulary",
+                "explanation": "ticket→incidencia, escalate→escalar, workaround→solución temporal y outage→caída del servicio."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Son términos de soporte: incidencia, escalar, solución temporal y caída del servicio."
+              }
+            },
+            {
+              "type": "ListenType",
+              "id": "it-u2-l1-e3",
+              "transcription": "Please reset your password and try again.",
+              "audioText": "Please reset your password and try again.",
+              "feedbackOnError": {
+                "type": "spelling",
+                "explanation": "'reset' es «restablecer» y 'password' se escribe con doble s."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "La frase pide restablecer la contraseña y volver a intentar el inicio de sesión."
+              }
+            },
+            {
+              "type": "OrderWords",
+              "id": "it-u2-l1-e4",
+              "sourcePhrase": "El usuario no puede iniciar sesión en Outlook.",
+              "tokens": ["The", "user", "cannot", "sign", "in", "to", "Outlook"],
+              "answerTokens": ["The", "user", "cannot", "sign", "in", "to", "Outlook"],
+              "feedbackOnError": {
+                "type": "word_order",
+                "explanation": "El verbo compuesto 'sign in to' va junto: iniciar sesión en."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Orden: sujeto + 'cannot' + verbo compuesto ('sign in to') + aplicación."
+              }
+            }
+          ]
+        },
+        {
+          "id": "it-u2-l2",
+          "title": "Escalamiento y comunicación clara con el usuario",
+          "cefrLevel": "B1",
+          "scenario": "El caso supera tu acceso y debes pasarlo a N2 sin perder información.",
+          "canDo": "Puedo explicar cuándo escalar y resumir el caso con lenguaje claro y respetuoso.",
+          "exercises": [
+            {
+              "type": "MultipleChoice",
+              "id": "it-u2-l2-e1",
+              "question": "When should you escalate a ticket to N2?",
+              "options": ["When the issue needs deeper access", "When the user sends a screenshot", "When the ticket was just created", "When the computer restarts slowly"],
+              "correctIndex": 0,
+              "feedbackOnError": {
+                "type": "comprehension",
+                "explanation": "Se escala cuando falta acceso, conocimiento o herramientas; una captura o un ticket nuevo no son motivo por sí solos."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Escalar es pedir apoyo cuando el caso supera el alcance del N1: accesos, causas profundas o impacto alto."
+              }
+            },
+            {
+              "type": "MatchPairs",
+              "id": "it-u2-l2-e2",
+              "pairs": [
+                {"left": "SLA", "right": "acuerdo de nivel de servicio"},
+                {"left": "priority", "right": "prioridad"},
+                {"left": "root cause", "right": "causa raíz"},
+                {"left": "follow-up", "right": "seguimiento"}
+              ],
+              "feedbackOnError": {
+                "type": "vocabulary",
+                "explanation": "SLA es el acuerdo de nivel de servicio; priority es prioridad; root cause es causa raíz y follow-up es seguimiento."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Estos términos ordenan el trabajo: acuerdo de servicio, prioridad, causa raíz y seguimiento."
+              }
+            },
+            {
+              "type": "ListenType",
+              "id": "it-u2-l2-e3",
+              "transcription": "I will escalate this ticket to the network team.",
+              "audioText": "I will escalate this ticket to the network team.",
+              "feedbackOnError": {
+                "type": "comprehension",
+                "explanation": "'escalate' es «escalar»: la frase avisa que el ticket pasa al equipo de redes."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "El técnico anuncia que escala el ticket al equipo de redes."
+              }
+            },
+            {
+              "type": "OrderWords",
+              "id": "it-u2-l2-e4",
+              "sourcePhrase": "Por favor, incluya una captura de pantalla en el ticket.",
+              "tokens": ["Please", "include", "a", "screenshot", "in", "the", "ticket"],
+              "answerTokens": ["Please", "include", "a", "screenshot", "in", "the", "ticket"],
+              "feedbackOnError": {
+                "type": "word_order",
+                "explanation": "En inglés el imperativo va primero: 'Please include...'."
+              },
+              "feedbackOnSuccess": {
+                "explanation": "Orden: 'Please' + verbo + objeto + lugar ('in the ticket')."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "glossaryEntries": [
+    {"term": "switch", "translations": ["conmutador", "switch de red"]},
+    {"term": "router", "translations": ["enrutador", "router"]},
+    {"term": "VLAN", "translations": ["VLAN", "red virtual de área local"]},
+    {"term": "DHCP", "translations": ["DHCP", "servidor de direcciones IP"]},
+    {"term": "IP address", "translations": ["dirección IP"]},
+    {"term": "gateway", "translations": ["puerta de enlace"]},
+    {"term": "patch panel", "translations": ["panel de parcheo"]},
+    {"term": "access point", "translations": ["punto de acceso"]},
+    {"term": "ping", "translations": ["ping", "prueba de conectividad"]},
+    {"term": "traceroute", "translations": ["traceroute", "traza de ruta"]},
+    {"term": "firewall", "translations": ["cortafuegos", "firewall"]},
+    {"term": "MAC address", "translations": ["dirección MAC"]},
+    {"term": "ticket", "translations": ["incidencia", "ticket"]},
+    {"term": "escalation", "translations": ["escalamiento"]},
+    {"term": "SLA", "translations": ["acuerdo de nivel de servicio"]},
+    {"term": "workaround", "translations": ["solución temporal"]},
+    {"term": "outage", "translations": ["caída del servicio"]},
+    {"term": "root cause", "translations": ["causa raíz"]},
+    {"term": "screenshot", "translations": ["captura de pantalla"]},
+    {"term": "latency", "translations": ["latencia"]},
+    {"term": "bandwidth", "translations": ["ancho de banda"]},
+    {"term": "password reset", "translations": ["restablecimiento de contraseña"]}
+  ]
+}

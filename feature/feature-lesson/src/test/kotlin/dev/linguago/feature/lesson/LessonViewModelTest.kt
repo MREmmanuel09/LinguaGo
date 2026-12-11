@@ -9,6 +9,8 @@ import dev.linguago.core.audio.TranscriptionResult
 import dev.linguago.core.audio.TtsEngine
 import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
+import dev.linguago.core.domain.coursepack.CoursePackManifest
+import dev.linguago.core.domain.coursepack.CoursePackRepository
 import dev.linguago.core.domain.hearts.HEARTS_MAX
 import dev.linguago.core.domain.hearts.HeartsState
 import dev.linguago.core.domain.logic.ExerciseGrader
@@ -938,6 +940,7 @@ class LessonViewModelTest {
             reviewRepository = review,
             progressRepository = progress,
             heartsRepository = FakeHeartsRepository(hearts),
+            coursePackRepository = FakeCoursePackRepository(),
         )
 
     private fun course(): Course =
@@ -992,6 +995,21 @@ class LessonViewModelTest {
             hearts.recover()
             return Result.success(hearts.state.value)
         }
+    }
+
+    private class FakeCoursePackRepository(
+        private val packs: List<CoursePackManifest> = emptyList(),
+    ) : CoursePackRepository {
+        override fun observeActivePackIds(): Flow<Set<String>> = MutableStateFlow(packs.map { pack -> pack.packId }.toSet())
+
+        override suspend fun listInstalledPacks(): Result<List<CoursePackManifest>> = Result.success(packs)
+
+        override suspend fun importPack(jsonText: String): Result<CoursePackManifest> = Result.error(LinguaError.Unknown)
+
+        override suspend fun setActivePacks(packIds: Set<String>): Result<Unit> = Result.success(Unit)
+
+        override suspend fun activeGlossary(): Result<Map<String, List<String>>> =
+            Result.success(packs.flatMap { pack -> pack.glossaryEntries }.associate { entry -> entry.term to entry.translations })
     }
 
     private class StartLessonFake(

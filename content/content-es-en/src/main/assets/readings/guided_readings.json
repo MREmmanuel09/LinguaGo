@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "readings": [
+    {
+      "id": "gr-a1-daily-routine",
+      "title": "Mi rutina diaria",
+      "level": "A1",
+      "text": "I'm Ana. I get up at six and have breakfast. I start work at eight in a small office. At one o'clock I have lunch with my colleagues. I finish at five and go to the gym. In the evening I watch TV and go to bed at ten.",
+      "questions": [
+        {
+          "prompt": "¿A qué hora empieza a trabajar Ana?",
+          "options": ["A las seis", "A las ocho", "A la una"],
+          "correctIndex": 1
+        },
+        {
+          "prompt": "¿Qué hace Ana después del trabajo?",
+          "options": ["Ve la televisión", "Va al gimnasio", "Desayuna en casa"],
+          "correctIndex": 1
+        },
+        {
+          "prompt": "¿Con quién come Ana?",
+          "options": ["Con su familia", "Con sus amigos", "Con sus compañeros"],
+          "correctIndex": 2
+        }
+      ]
+    },
+    {
+      "id": "gr-a2-airport-trip",
+      "title": "Un viaje con imprevistos",
+      "level": "A2",
+      "text": "Last summer I flew to Lisbon. My flight was delayed two hours, so I missed the last bus. I asked for help at the information desk and a clerk booked me a hotel near the airport. In the morning I took a taxi to the city centre. The trip started badly, but the rest was wonderful.",
+      "questions": [
+        {
+          "prompt": "¿Por qué perdió el autobús?",
+          "options": ["Porque el taxi llegó tarde", "Porque el vuelo se retrasó", "Porque el hotel estaba lejos"],
+          "correctIndex": 1
+        },
+        {
+          "prompt": "¿Qué hizo al llegar al aeropuerto?",
+          "options": ["Compró un billete de tren", "Habló con su amigo ayer", "Pidió ayuda en información"],
+          "correctIndex": 2
+        },
+        {
+          "prompt": "¿Cómo llegó al centro por la mañana?",
+          "options": ["En autobús", "En taxi", "En tren"],
+          "correctIndex": 1
+        }
+      ]
+    },
+    {
+      "id": "gr-b1-network-ticket",
+      "title": "Diagnóstico de conectividad",
+      "level": "B1",
+      "text": "The user reports that the office printer works but the internet is down. I checked the switch: the link light was off on port 12. After replacing the patch cable, the link came back, but the laptop still had no address. I renewed the DHCP lease and ran a ping to the gateway; packets reached the router, though traceroute stopped at the second hop. I escalated the ticket to the network team with the findings and a polite summary.",
+      "questions": [
+        {
+          "prompt": "¿Qué indicó la luz apagada del puerto 12?",
+          "options": ["Que el router estaba apagado", "Que la impresora funcionaba", "Que el enlace estaba caído"],
+          "correctIndex": 2
+        },
+        {
+          "prompt": "¿Qué hizo después de cambiar el cable?",
+          "options": ["Reiniciar el switch entero", "Renovar la concesión DHCP", "Cambiar la impresora"],
+          "correctIndex": 1
+        },
+        {
+          "prompt": "¿Por qué escaló el ticket al equipo de red?",
+          "options": ["Porque faltaba el cable", "Porque el usuario insistió", "Porque el traceroute falló"],
+          "correctIndex": 2
+        }
+      ]
+    }
+  ]
+}

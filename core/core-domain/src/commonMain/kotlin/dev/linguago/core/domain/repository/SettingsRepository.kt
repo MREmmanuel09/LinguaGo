@@ -24,8 +24,14 @@ public interface SettingsRepository {
     /** Unidades cuyo cofre ya se abrió y bonificó (ADR-048). */
     public val openedChestIds: Flow<Set<String>>
 
+    /** Ids de los paquetes temáticos activos (glosario modular). */
+    public val activeCoursePackIds: Flow<Set<String>>
+
     /** Guarda el curso activo (null deselecciona, regresando al onboarding). */
     public suspend fun updateSelectedCourse(courseId: String?)
+
+    /** Guarda los paquetes temáticos activos; vacío desactiva el glosario extra. */
+    public suspend fun updateActiveCoursePackIds(packIds: Set<String>)
 
     /** Guarda el modo de tema visual. */
     public suspend fun updateThemeMode(mode: ThemeMode)

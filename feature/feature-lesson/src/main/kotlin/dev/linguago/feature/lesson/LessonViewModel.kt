@@ -10,6 +10,7 @@ import dev.linguago.core.audio.SttEngine
 import dev.linguago.core.audio.TtsEngine
 import dev.linguago.core.audio.isWarmingUp
 import dev.linguago.core.common.Result
+import dev.linguago.core.domain.coursepack.CoursePackRepository
 import dev.linguago.core.domain.glossary.LessonGlossary
 import dev.linguago.core.domain.hearts.HEARTS_MAX
 import dev.linguago.core.domain.logic.AnswerKey
@@ -20,6 +21,7 @@ import dev.linguago.core.domain.logic.RetryPolicy
 import dev.linguago.core.domain.logic.SpokenFreeResponse
 import dev.linguago.core.domain.logic.VocabularyExtractor
 import dev.linguago.core.domain.logic.withShuffledOptions
+import dev.linguago.core.domain.model.Course
 import dev.linguago.core.domain.model.CourseId
 import dev.linguago.core.domain.model.DEFAULT_DAILY_XP_GOAL
 import dev.linguago.core.domain.model.Exercise
@@ -305,6 +307,7 @@ class LessonViewModel
         private val sttEngine: SttEngine,
         private val reviewRepository: ReviewRepository,
         private val progressRepository: ProgressRepository,
+        private val coursePackRepository: CoursePackRepository,
     ) : ViewModel() {
         private val courseId: String =
             checkNotNull(savedStateHandle[LESSON_COURSE_KEY])
@@ -1194,7 +1197,7 @@ class LessonViewModel
                     briefSeen = resumed,
                     exercises = exercises,
                     index = restoredIndex,
-                    glossary = LessonGlossary.fromCourse(session.course),
+                    glossary = glossaryFor(session.course),
                     hearts = sessionState.hearts,
                     result =
                         it.result.copy(
@@ -1241,6 +1244,21 @@ class LessonViewModel
                     }
                 }
             }
+        }
+
+        /**
+         * Glosario de la lección más el de los paquetes temáticos activos: los
+         * paquetes solo rellenan términos que el curso general no define.
+         */
+        private suspend fun glossaryFor(course: Course): Map<String, List<String>> {
+            val base = LessonGlossary.fromCourse(course)
+            val extra =
+                when (val packs = coursePackRepository.activeGlossary()) {
+                    is Result.Success -> packs.value
+                    is Result.Error -> emptyMap()
+                }
+            if (extra.isEmpty()) return base
+            return base + extra.filterKeys { term -> term !in base }
         }
 
         /**

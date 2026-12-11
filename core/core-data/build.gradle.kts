@@ -34,6 +34,7 @@ kotlin {
             dependencies {
                 implementation(libs.junit4)
                 implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.kotlinx.serialization.json)
             }
         }
         val androidDeviceTest by getting {

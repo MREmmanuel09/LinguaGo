@@ -52,6 +52,11 @@ public class SettingsRepositoryImpl
                 .catch { e -> emit(recoveryPreferences(e)) }
                 .map { preferences -> preferences[PrefKeys.OPENED_CHEST_IDS].orEmpty() }
 
+        override val activeCoursePackIds: Flow<Set<String>> =
+            dataStore.data
+                .catch { e -> emit(recoveryPreferences(e)) }
+                .map { preferences -> preferences[PrefKeys.ACTIVE_COURSE_PACK_IDS].orEmpty() }
+
         override suspend fun updateSelectedCourse(courseId: String?) {
             dataStore.edit { preferences ->
                 if (courseId == null) {
@@ -59,6 +64,12 @@ public class SettingsRepositoryImpl
                 } else {
                     preferences[PrefKeys.SELECTED_COURSE_ID] = courseId
                 }
+            }
+        }
+
+        override suspend fun updateActiveCoursePackIds(packIds: Set<String>) {
+            dataStore.edit { preferences ->
+                preferences[PrefKeys.ACTIVE_COURSE_PACK_IDS] = packIds
             }
         }
 
@@ -95,6 +106,7 @@ public class SettingsRepositoryImpl
 
         private object PrefKeys {
             val SELECTED_COURSE_ID = stringPreferencesKey("selected_course_id")
+            val ACTIVE_COURSE_PACK_IDS = stringSetPreferencesKey("active_course_pack_ids")
             val THEME_MODE = stringPreferencesKey("theme_mode")
             val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
             val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
