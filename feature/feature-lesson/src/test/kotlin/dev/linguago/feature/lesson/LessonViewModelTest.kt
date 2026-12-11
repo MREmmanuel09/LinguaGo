@@ -608,6 +608,29 @@ class LessonViewModelTest {
     }
 
     @Test
+    fun `el ultimo par se completa solo tras la pausa`() =
+        runTest(dispatcher) {
+            val hearts = FakeHearts(initial = 5)
+            val stt = FakeSttEngine()
+            val viewModel =
+                viewModel(
+                    lesson = lessonWith(matchPairs("m1", listOf("a" to "1", "b" to "2", "c" to "3"))),
+                    hearts = hearts,
+                    stt = stt,
+                )
+
+            viewModel.selectLeft(0)
+            viewModel.selectRight(0)
+            viewModel.selectLeft(1)
+            viewModel.selectRight(1)
+            assertEquals(2, viewModel.uiState.value.pairs.matched.size)
+
+            advanceTimeBy(350)
+
+            assertEquals(3, viewModel.uiState.value.pairs.matched.size)
+        }
+
+    @Test
     fun `completar todos los pares muestra el feedback verde tras la pausa`() =
         runTest(dispatcher) {
             val hearts = FakeHearts(initial = 5)

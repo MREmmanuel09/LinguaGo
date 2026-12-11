@@ -875,12 +875,29 @@ class LessonViewModel
                             ),
                     )
                 }
-                if (_uiState.value.pairs.matched.size >= matchedPairCount()) {
+                val total = matchedPairCount()
+                if (_uiState.value.pairs.matched.size >= total) {
                     // Pausa breve para ver cerrarse el último par en verde con
                     // su check antes de abrir el sheet de ¡Correcto!.
                     viewModelScope.launch {
                         delay(CLOSE_MATCH_DELAY_MILLIS)
                         submitMatchedPairs()
+                    }
+                } else if (total > 1 && _uiState.value.pairs.matched.size == total - 1) {
+                    // Queda un único par: se encaja solo tras una pausa breve.
+                    viewModelScope.launch {
+                        delay(AUTO_COMPLETE_PAIR_MILLIS)
+                        val current = _uiState.value
+                        if (current.pairs.matched.size != total - 1 ||
+                            current.pairs.wrongPair != null ||
+                            current.answerLocked
+                        ) {
+                            return@launch
+                        }
+                        val left = (0 until total).firstOrNull { it !in current.pairs.matched } ?: return@launch
+                        val right =
+                            (0 until total).firstOrNull { it !in current.pairs.matched.values } ?: return@launch
+                        pair(left, right)
                     }
                 }
                 return
@@ -1796,5 +1813,6 @@ class LessonViewModel
             private const val MISMATCH_FLASH_MILLIS = 350L
             private const val VOICE_MUTE_MILLIS = 15 * 60_000L
             private const val CLOSE_MATCH_DELAY_MILLIS = 400L
+            private const val AUTO_COMPLETE_PAIR_MILLIS = 300L
         }
     }

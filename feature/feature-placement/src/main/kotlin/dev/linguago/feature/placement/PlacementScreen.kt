@@ -247,8 +247,7 @@ private fun PlacementQuestionView(
     Column(
         modifier =
             Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
@@ -268,169 +267,178 @@ private fun PlacementQuestionView(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        ExercisePrompt(exercise = exercise)
+        // Zona de opciones: ocupa el alto restante y hace scroll interno,
+        // de modo que la cabecera no se recorte ni al desplegar el feedback.
+        Column(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+        ) {
+            ExercisePrompt(exercise = exercise)
 
-        if (exercise is Exercise.ListenChoose || exercise is Exercise.AudioOnlyPrompt || exercise is Exercise.ListenType) {
-            AudioPlayerCard(
-                title =
-                    when {
-                        uiState.voiceWarmingUp -> "Preparando la voz…"
-                        uiState.audioAvailable -> "Escucha el audio"
-                        else -> "Voz no disponible en este dispositivo"
-                    },
-                playing = uiState.speaking,
-                enabled = uiState.audioAvailable && !uiState.speaking,
-                onPlay = onPlay,
-                onPlayAtSpeed = onPlayAtSpeed,
-            )
-        }
-
-        when (exercise) {
-            is Exercise.MultipleChoice,
-            is Exercise.ListenChoose,
-            is Exercise.AudioOnlyPrompt,
-            is Exercise.KanaChoose,
-            is Exercise.KanjiReading,
-            is Exercise.ParticleFill,
-            -> {
-                val options = exercise.displayOptions(uiState.displayToOriginal)
-                val correctOriginal = exercise.correctOriginalIndex()
-                options.forEachIndexed { displayIndex, option ->
-                    val original = uiState.displayToOriginal.getOrNull(displayIndex) ?: displayIndex
-                    val status =
+            if (exercise is Exercise.ListenChoose || exercise is Exercise.AudioOnlyPrompt || exercise is Exercise.ListenType) {
+                AudioPlayerCard(
+                    title =
                         when {
-                            !uiState.answered -> OptionStatus.NEUTRAL
-                            original == correctOriginal -> OptionStatus.CORRECT
-                            uiState.selectedOriginalIndex == original -> OptionStatus.INCORRECT
-                            else -> OptionStatus.NEUTRAL
-                        }
-                    OptionCard(
-                        text = option,
-                        selected = uiState.selectedDisplayIndex == displayIndex,
-                        enabled = !uiState.answered,
-                        status = status,
-                        onClick = { onSelectOption(displayIndex) },
-                    )
-                }
-            }
-            is Exercise.ListenType -> {
-                if (uiState.speechAvailable) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MicListeningButton(
-                            listening = uiState.listening,
-                            onClick = requestDictation,
-                            enabled = !uiState.listening && !uiState.answered,
-                            contentDescription = "Dictar respuesta",
-                        )
-                    }
-                    Text(
-                        text =
-                            when {
-                                uiState.listening -> "Escuchando… toca «Detener» al terminar"
-                                uiState.answered -> "Respuesta enviada"
-                                else -> "También puedes dictar tu respuesta con el micrófono"
-                            },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
-                    if (uiState.listening) {
-                        PrimaryButton3D(
-                            text = "Detener grabación",
-                            onClick = onStopSpeech,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-                if (micDenied) {
-                    InfoBanner(
-                        message = "Permiso de micrófono denegado. Puedes escribir el dictado a mano.",
-                    )
-                }
-                OutlinedTextField(
-                    value = uiState.typedText,
-                    onValueChange = onTypedText,
-                    enabled = !uiState.answered,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewRequester(dictationBringIntoView)
-                            .onFocusChanged { dictationFocused = it.isFocused },
-                    label = { Text("Escribe lo que escuchas") },
-                    minLines = 2,
-                )
-                if (uiState.answered) {
-                    val correct = ExerciseGraderLocal.isCorrect(exercise, uiState.typedText)
-                    InfoBanner(message = if (correct) "Respuesta correcta" else "Respuesta: ${exercise.transcription}")
-                }
-            }
-            is Exercise.Translate,
-            is Exercise.OrderWords,
-            -> {
-                TokenAnswerArea(
-                    available = uiState.availableTokens,
-                    chosen = uiState.chosenTokens,
-                    enabled = !uiState.answered,
-                    answered = uiState.answered,
-                    correct = uiState.lastCorrect == true,
-                    onToggle = onToggleToken,
-                )
-            }
-            is Exercise.MatchPairs -> {
-                PuzzleMatchBoard(
-                    pairs = exercise.pairs.map { PuzzlePairUi(left = it.left, right = it.right) },
-                    shuffledRights = uiState.shuffledRights,
-                    selectedLeft = uiState.selectedLeft,
-                    matched = uiState.matched,
-                    onSelectLeft = onSelectLeft,
-                    onMatchRight = onMatchRight,
-                    onUnpair = onUnpair,
-                    enabled = !uiState.answered,
-                    result = if (uiState.answered) uiState.lastCorrect else null,
-                    lockMatchedPairs = false,
-                )
-            }
-            is Exercise.SemanticMatch -> {
-                PuzzleMatchBoard(
-                    pairs =
-                        exercise.pairs.map {
-                            PuzzlePairUi(
-                                left = it.left,
-                                right = it.right,
-                                rightBadge = it.register?.name,
-                                rightDetail = it.nuance,
-                            )
+                            uiState.voiceWarmingUp -> "Preparando la voz…"
+                            uiState.audioAvailable -> "Escucha el audio"
+                            else -> "Voz no disponible en este dispositivo"
                         },
-                    shuffledRights = uiState.shuffledRights,
-                    selectedLeft = uiState.selectedLeft,
-                    matched = uiState.matched,
-                    onSelectLeft = onSelectLeft,
-                    onMatchRight = onMatchRight,
-                    onUnpair = onUnpair,
-                    enabled = !uiState.answered,
-                    result = if (uiState.answered) uiState.lastCorrect else null,
-                    lockMatchedPairs = false,
+                    playing = uiState.speaking,
+                    enabled = uiState.audioAvailable && !uiState.speaking,
+                    onPlay = onPlay,
+                    onPlayAtSpeed = onPlayAtSpeed,
                 )
             }
-            is Exercise.ClozeDragDrop -> {
-                val segments = remember(exercise.id) { ClozePassageParser.parse(exercise.passage) }
-                ClozeDragDropBoard(
-                    segments = segments,
-                    options = exercise.blanks.flatMap { it.options }.distinct(),
-                    filled = uiState.clozeFilled,
-                    onAssign = onFillCloze,
-                    onClearBlank = onClearCloze,
-                    enabled = !uiState.answered,
-                )
-            }
-            else -> InfoBanner(message = "Tipo de ejercicio no disponible en este examen.")
-        }
 
-        Spacer(Modifier.height(8.dp))
+            when (exercise) {
+                is Exercise.MultipleChoice,
+                is Exercise.ListenChoose,
+                is Exercise.AudioOnlyPrompt,
+                is Exercise.KanaChoose,
+                is Exercise.KanjiReading,
+                is Exercise.ParticleFill,
+                -> {
+                    val options = exercise.displayOptions(uiState.displayToOriginal)
+                    val correctOriginal = exercise.correctOriginalIndex()
+                    options.forEachIndexed { displayIndex, option ->
+                        val original = uiState.displayToOriginal.getOrNull(displayIndex) ?: displayIndex
+                        val status =
+                            when {
+                                !uiState.answered -> OptionStatus.NEUTRAL
+                                original == correctOriginal -> OptionStatus.CORRECT
+                                uiState.selectedOriginalIndex == original -> OptionStatus.INCORRECT
+                                else -> OptionStatus.NEUTRAL
+                            }
+                        OptionCard(
+                            text = option,
+                            selected = uiState.selectedDisplayIndex == displayIndex,
+                            enabled = !uiState.answered,
+                            status = status,
+                            onClick = { onSelectOption(displayIndex) },
+                        )
+                    }
+                }
+                is Exercise.ListenType -> {
+                    if (uiState.speechAvailable) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MicListeningButton(
+                                listening = uiState.listening,
+                                onClick = requestDictation,
+                                enabled = !uiState.listening && !uiState.answered,
+                                contentDescription = "Dictar respuesta",
+                            )
+                        }
+                        Text(
+                            text =
+                                when {
+                                    uiState.listening -> "Escuchando… toca «Detener» al terminar"
+                                    uiState.answered -> "Respuesta enviada"
+                                    else -> "También puedes dictar tu respuesta con el micrófono"
+                                },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                        )
+                        if (uiState.listening) {
+                            PrimaryButton3D(
+                                text = "Detener grabación",
+                                onClick = onStopSpeech,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    if (micDenied) {
+                        InfoBanner(
+                            message = "Permiso de micrófono denegado. Puedes escribir el dictado a mano.",
+                        )
+                    }
+                    OutlinedTextField(
+                        value = uiState.typedText,
+                        onValueChange = onTypedText,
+                        enabled = !uiState.answered,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .bringIntoViewRequester(dictationBringIntoView)
+                                .onFocusChanged { dictationFocused = it.isFocused },
+                        label = { Text("Escribe lo que escuchas") },
+                        minLines = 2,
+                    )
+                    if (uiState.answered) {
+                        val correct = ExerciseGraderLocal.isCorrect(exercise, uiState.typedText)
+                        InfoBanner(message = if (correct) "Respuesta correcta" else "Respuesta: ${exercise.transcription}")
+                    }
+                }
+                is Exercise.Translate,
+                is Exercise.OrderWords,
+                -> {
+                    TokenAnswerArea(
+                        available = uiState.availableTokens,
+                        chosen = uiState.chosenTokens,
+                        enabled = !uiState.answered,
+                        answered = uiState.answered,
+                        correct = uiState.lastCorrect == true,
+                        onToggle = onToggleToken,
+                    )
+                }
+                is Exercise.MatchPairs -> {
+                    PuzzleMatchBoard(
+                        pairs = exercise.pairs.map { PuzzlePairUi(left = it.left, right = it.right) },
+                        shuffledRights = uiState.shuffledRights,
+                        selectedLeft = uiState.selectedLeft,
+                        matched = uiState.matched,
+                        onSelectLeft = onSelectLeft,
+                        onMatchRight = onMatchRight,
+                        onUnpair = onUnpair,
+                        enabled = !uiState.answered,
+                        result = if (uiState.answered) uiState.lastCorrect else null,
+                        lockMatchedPairs = false,
+                    )
+                }
+                is Exercise.SemanticMatch -> {
+                    PuzzleMatchBoard(
+                        pairs =
+                            exercise.pairs.map {
+                                PuzzlePairUi(
+                                    left = it.left,
+                                    right = it.right,
+                                    rightBadge = it.register?.name,
+                                    rightDetail = it.nuance,
+                                )
+                            },
+                        shuffledRights = uiState.shuffledRights,
+                        selectedLeft = uiState.selectedLeft,
+                        matched = uiState.matched,
+                        onSelectLeft = onSelectLeft,
+                        onMatchRight = onMatchRight,
+                        onUnpair = onUnpair,
+                        enabled = !uiState.answered,
+                        result = if (uiState.answered) uiState.lastCorrect else null,
+                        lockMatchedPairs = false,
+                    )
+                }
+                is Exercise.ClozeDragDrop -> {
+                    val segments = remember(exercise.id) { ClozePassageParser.parse(exercise.passage) }
+                    ClozeDragDropBoard(
+                        segments = segments,
+                        options = exercise.blanks.flatMap { it.options }.distinct(),
+                        filled = uiState.clozeFilled,
+                        onAssign = onFillCloze,
+                        onClearBlank = onClearCloze,
+                        enabled = !uiState.answered,
+                    )
+                }
+                else -> InfoBanner(message = "Tipo de ejercicio no disponible en este examen.")
+            }
+
+            Spacer(Modifier.height(8.dp))
+        }
         if (!uiState.answered) {
             PrimaryButton3D(
                 text = "Comprobar",
