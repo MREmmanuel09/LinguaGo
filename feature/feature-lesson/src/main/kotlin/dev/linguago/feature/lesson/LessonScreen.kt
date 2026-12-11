@@ -223,6 +223,7 @@ fun LessonScreen(
         onRetakeLesson = viewModel::retakeLesson,
         onPlayAudio = viewModel::playAudio,
         onPlayAtSpeed = viewModel::playAudioAtSpeed,
+        onRevealNearMiss = viewModel::revealNearMiss,
         onBeginLesson = viewModel::beginLesson,
         onOpenBrief = viewModel::openBrief,
         onExit = onExit,
@@ -298,6 +299,7 @@ private fun LessonContent(
     onRetakeLesson: () -> Unit,
     onPlayAudio: () -> Unit,
     onPlayAtSpeed: (Float) -> Unit,
+    onRevealNearMiss: () -> Unit,
     onBeginLesson: () -> Unit,
     onOpenBrief: () -> Unit,
     onExit: () -> Unit,
@@ -381,6 +383,7 @@ private fun LessonContent(
                 onAdvance = onAdvance,
                 onPlayAudio = onPlayAudio,
                 onPlayAtSpeed = onPlayAtSpeed,
+                onRevealNearMiss = onRevealNearMiss,
                 onOpenBrief = onOpenBrief,
                 onExit = onExit,
                 onExitRequest = onExitRequest,
@@ -421,6 +424,7 @@ private fun ExerciseStage(
     onAdvance: () -> Unit,
     onPlayAudio: () -> Unit,
     onPlayAtSpeed: (Float) -> Unit,
+    onRevealNearMiss: () -> Unit,
     onOpenBrief: () -> Unit,
     onExit: () -> Unit,
     onExitRequest: () -> Unit = onExit,
@@ -612,6 +616,7 @@ private fun ExerciseStage(
             onSubmitTyped = onSubmitTyped,
             onSkipSpeech = onSkipSpeech,
             onRetry = onRetry,
+            onReveal = onRevealNearMiss,
             onAdvance = onAdvance,
         )
     }
@@ -914,6 +919,7 @@ private fun BottomActions(
     onSubmitTyped: () -> Unit,
     onSkipSpeech: () -> Unit,
     onRetry: () -> Unit,
+    onReveal: () -> Unit,
     onAdvance: () -> Unit,
 ) {
     val animations = rememberAnimationsEnabled()
@@ -947,6 +953,7 @@ private fun BottomActions(
                 feedback = current,
                 glossary = glossary,
                 onRetry = onRetry,
+                onReveal = onReveal,
                 onAdvance = onAdvance,
             )
         } else {
@@ -976,6 +983,7 @@ private fun FeedbackPanel(
     feedback: ExerciseFeedback,
     glossary: Map<String, List<String>>,
     onRetry: () -> Unit,
+    onReveal: () -> Unit,
     onAdvance: () -> Unit,
 ) {
     // Refuerzo háptico al aparecer: pulso corto en acierto y doble pulso
@@ -1006,6 +1014,22 @@ private fun FeedbackPanel(
             onRetry = onRetry,
             onContinue = onAdvance,
         )
+        return
+    }
+    if (feedback.nearMissSecondChance) {
+        AmberFeedbackPanel(
+            title = "Casi lo tienes",
+            onContinue = onRetry,
+            continueLabel = "Corregir ahora",
+            secondaryLabel = "Ver respuesta (pierde 1 ❤️)",
+            onSecondary = onReveal,
+        ) {
+            Text(
+                text = feedback.nearMissHint ?: "Revisa las palabras marcadas.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = linguaExtendedColors().warningInk,
+            )
+        }
         return
     }
     if (feedback.pronunciationTip.isNotEmpty()) {
@@ -1059,6 +1083,9 @@ private fun AmberFeedbackPanel(
     title: String,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
+    continueLabel: String = "Continuar",
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val extended = linguaExtendedColors()
@@ -1089,10 +1116,18 @@ private fun AmberFeedbackPanel(
             )
             content()
             PrimaryButton3D(
-                text = "Continuar",
+                text = continueLabel,
                 onClick = onContinue,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (secondaryLabel != null && onSecondary != null) {
+                TextButton(
+                    onClick = onSecondary,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(text = secondaryLabel)
+                }
+            }
         }
     }
 }
@@ -1561,6 +1596,7 @@ private fun ChosenTokensArea(
     hint: String,
     answerLocked: Boolean,
     gradedStatus: OptionStatus,
+    wrongTokenIds: Set<Int> = emptySet(),
     onToggleToken: (Int) -> Unit,
     translationsFor: (String) -> List<String>?,
     modifier: Modifier = Modifier,
@@ -1592,7 +1628,14 @@ private fun ChosenTokensArea(
                     enabled = !answerLocked,
                     onToggle = { onToggleToken(token.id) },
                     translations = translationsFor(token.text),
-                    status = gradedStatus,
+                    // Solo las fichas fuera de la secuencia esperada se pintan
+                    // en rojo; el resto no se castiga en bloque.
+                    status =
+                        when {
+                            token.id in wrongTokenIds -> OptionStatus.INCORRECT
+                            gradedStatus == OptionStatus.CORRECT -> OptionStatus.CORRECT
+                            else -> OptionStatus.NEUTRAL
+                        },
                 )
             }
         }
@@ -1800,6 +1843,7 @@ private fun LessonScreenPreview() {
             onAdvance = {},
             onPlayAudio = {},
             onPlayAtSpeed = {},
+            onRevealNearMiss = {},
             onOpenBrief = {},
             onExit = {},
         )

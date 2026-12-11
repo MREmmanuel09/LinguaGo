@@ -1,5 +1,9 @@
 package dev.linguago.feature.lesson
 
+import dev.linguago.core.domain.model.Exercise
+import dev.linguago.core.domain.usecase.ExerciseAnswer
+import kotlin.math.abs
+
 /** Corrección de una palabra en un dictado aprobado con advertencia. */
 public data class WordCorrection(
     public val typed: String,
@@ -572,12 +576,263 @@ internal data class AnswerEffects(
 )
 
 /**
+ * Alineación de la respuesta del usuario contra la esperada por Subsecuencia
+ * Común Más Larga: solo las fichas fuera de la LCS se marcan como erróneas.
+ */
+public data class TokenAlignment(
+    val matchedUserIndexes: Set<Int>,
+    val matchedExpectedIndexes: Set<Int>,
+)
+
+/** Comparación de una respuesta escrita/construida con su secuencia esperada. */
+public data class AnswerComparison(
+    val userTokens: List<String>,
+    val expectedTokens: List<String>,
+    val alignment: TokenAlignment,
+) {
+    /** Cobertura de la respuesta esperada (0..1): aciertos / palabras esperadas. */
+    val similarity: Float
+        get() =
+            if (expectedTokens.isEmpty()) {
+                0f
+            } else {
+                alignment.matchedExpectedIndexes.size.toFloat() / expectedTokens.size
+            }
+
+    /** Índices de las fichas del usuario que no encajan en orden: las rojas. */
+    val wrongUserIndexes: List<Int>
+        get() = userTokens.indices.filterNot { index -> index in alignment.matchedUserIndexes }
+}
+
+/**
  * Reglas de avance de una respuesta (B-02, I3): omitir un ejercicio de voz es
  * neutro — conserva el combo, no mueve los contadores de nota ni añade el
  * ejercicio a la revisión de errores. El resto de respuestas delega en
  * [ComboRules] y en el primer grading del ejercicio.
  */
 internal object LessonAnswerRules {
+    /** Umbral de «casi»: segunda oportunidad ámbar sin coste. */
+    const val NEAR_MISS_SIMILARITY: Float = 0.70f
+
+    /**
+     * Compara la respuesta con la esperada en los tipos escritos/construidos
+     * (Translate, OrderWords, ListenType y ClozeDragDrop); `null` en el resto.
+     */
+    fun compare(
+        exercise: Exercise,
+        answer: ExerciseAnswer,
+    ): AnswerComparison? {
+        val (user, expected) =
+            when {
+                exercise is Exercise.Translate && answer is ExerciseAnswer.TokenSequence ->
+                    answer.tokens to exercise.correctTokens
+                exercise is Exercise.OrderWords && answer is ExerciseAnswer.TokenSequence ->
+                    answer.tokens to exercise.answerTokens
+                exercise is Exercise.ListenType && answer is ExerciseAnswer.TypedText ->
+                    words(answer.text) to words(exercise.transcription)
+                exercise is Exercise.ClozeDragDrop && answer is ExerciseAnswer.ClozeFilled ->
+                    exercise.blanks.mapNotNull { blank -> answer.assignments[blank.id] } to
+                        exercise.blanks.map { blank -> blank.answer }
+                else -> return null
+            }
+        if (expected.isEmpty()) return null
+        return AnswerComparison(
+            userTokens = user,
+            expectedTokens = expected,
+            alignment = align(user, expected),
+        )
+    }
+
+    /** `true` si es el primer intento y la respuesta quedó cerca (≥ 70 %). */
+    fun isNearMiss(
+        comparison: AnswerComparison?,
+        currentAttempt: Int,
+    ): Boolean =
+        comparison != null &&
+            currentAttempt == 0 &&
+            comparison.similarity >= NEAR_MISS_SIMILARITY
+
+    /** Diagnóstico directo entre dos secuencias (misma lógica que [describeMismatch]). */
+    fun describeMismatch(
+        userAnswer: List<String>,
+        expectedAnswer: List<String>,
+    ): String = describeMismatch(AnswerComparison(userAnswer, expectedAnswer, align(userAnswer, expectedAnswer)))
+
+    /**
+     * Diagnóstico exacto de la diferencia real: sustitución, palabra
+     * faltante/sobrante o desorden, en vez de notas genéricas.
+     */
+    fun describeMismatch(comparison: AnswerComparison): String {
+        val user = comparison.userTokens
+        val expected = comparison.expectedTokens
+        val userKeys = user.map(::tokenKey)
+        val expectedKeys = expected.map(::tokenKey)
+        if (userKeys == expectedKeys) return ""
+
+        val alignment = comparison.alignment
+        val wrongUser = comparison.wrongUserIndexes
+        val wrongExpected = expected.indices.filterNot { index -> index in alignment.matchedExpectedIndexes }
+        val messages = mutableListOf<String>()
+
+        // Sustituciones: fichas descolocadas cercanas en la secuencia o con
+        // forma parecida (nunca la misma palabra, eso es un problema de orden).
+        val remainingExpected = wrongExpected.toMutableList()
+        val extras = mutableListOf<Int>()
+        wrongUser.forEach { index ->
+            val word = userKeys[index]
+            val candidate =
+                remainingExpected
+                    .filter { expectedIndex ->
+                        expectedKeys[expectedIndex] != word &&
+                            (likelySameWord(word, expectedKeys[expectedIndex]) || abs(expectedIndex - index) <= 1)
+                    }.minByOrNull { expectedIndex -> abs(expectedIndex - index) }
+            if (candidate != null) {
+                messages += "Cambiaste '${expected[candidate]}' por '${user[index]}'."
+                remainingExpected.remove(candidate)
+            } else {
+                extras += index
+            }
+        }
+
+        // Misma palabra a un lado y otro: está desubicada, no falta ni sobra.
+        val remainingExtras = extras.toMutableList()
+        val misplaced = mutableListOf<String>()
+        val missing = mutableListOf<String>()
+        remainingExpected.forEach { expectedIndex ->
+            val key = expectedKeys[expectedIndex]
+            val same = remainingExtras.firstOrNull { extraIndex -> userKeys[extraIndex] == key }
+            if (same != null) {
+                remainingExtras.remove(same)
+                misplaced += expected[expectedIndex]
+            } else {
+                missing += expected[expectedIndex]
+            }
+        }
+        missing.forEach { word -> messages += "Faltó la palabra '$word'." }
+        val lastUserKey = userKeys.lastOrNull()
+        remainingExtras.forEach { index ->
+            val word = user[index]
+            messages += if (userKeys[index] == lastUserKey) "Sobra '$word' al final." else "Sobra '$word'."
+        }
+        // Si solo hay desorden (mismas palabras), el aviso explica el intercambio.
+        val sameWords = userKeys.sorted() == expectedKeys.sorted()
+        if (misplaced.isNotEmpty() && sameWords) {
+            orderHint(comparison)?.let { hint -> messages += hint }
+                ?: misplaced.forEach { word -> messages += "Revisa la posición de '$word'." }
+        } else {
+            misplaced.forEach { word -> messages += "Revisa la posición de '$word'." }
+        }
+        if (messages.isEmpty()) {
+            orderHint(comparison)?.let { hint -> messages += hint }
+        }
+        return messages.joinToString(" ")
+    }
+
+    /**
+     * Una nota estática (p. ej. de ortografía) solo aporta si no habla de
+     * palabras que el usuario ya escribió bien.
+     */
+    fun staticNoteIsUseful(
+        note: String,
+        userText: String,
+    ): Boolean {
+        val quoted =
+            QUOTED_WORD
+                .findAll(note)
+                .map { match -> match.groupValues[1].lowercase() }
+                .filter { it.length >= 3 }
+                .toList()
+        if (quoted.isEmpty()) return true
+        val userWords = words(userText).map(::tokenKey).toSet()
+        return !quoted.all { word -> word in userWords }
+    }
+
+    /** Mensaje de orden cuando las palabras existen pero descolocadas. */
+    private fun orderHint(comparison: AnswerComparison): String? {
+        val alignment = comparison.alignment
+        val user = comparison.userTokens
+        val expected = comparison.expectedTokens
+        // Primera ficha descolocada que sí existe en la respuesta esperada
+        // (las sustituciones se explican aparte).
+        val firstWrong =
+            user.indices.firstOrNull { index ->
+                index !in alignment.matchedUserIndexes &&
+                    expected.any { expectedWord -> tokenKey(expectedWord) == tokenKey(user[index]) }
+            } ?: return null
+        val word = user[firstWrong]
+        val expectedIndex = expected.indexOfFirst { expectedWord -> tokenKey(expectedWord) == tokenKey(word) }
+        if (expectedIndex < 0) return null
+        val expectedHere = expected.getOrNull(firstWrong)
+        val userAtExpected = user.getOrNull(expectedIndex)
+        return if (expectedHere != null &&
+            userAtExpected != null &&
+            tokenKey(userAtExpected) == tokenKey(expectedHere)
+        ) {
+            val ordered =
+                listOf(expectedHere, word)
+                    .sortedBy { candidate ->
+                        expected.indexOfFirst { expectedWord -> tokenKey(expectedWord) == tokenKey(candidate) }
+                    }
+            "Revisa el orden de '${ordered[0]}' y '${ordered[1]}'."
+        } else {
+            "Revisa la posición de '$word'."
+        }
+    }
+
+    /** LCS por programación dinámica con backtracking de índices. */
+    private fun align(
+        user: List<String>,
+        expected: List<String>,
+    ): TokenAlignment {
+        val a = user.map(::tokenKey)
+        val b = expected.map(::tokenKey)
+        val dp = Array(a.size + 1) { IntArray(b.size + 1) }
+        for (i in 1..a.size) {
+            for (j in 1..b.size) {
+                dp[i][j] =
+                    if (a[i - 1] == b[j - 1]) {
+                        dp[i - 1][j - 1] + 1
+                    } else {
+                        maxOf(dp[i - 1][j], dp[i][j - 1])
+                    }
+            }
+        }
+        val userIndexes = mutableSetOf<Int>()
+        val expectedIndexes = mutableSetOf<Int>()
+        var i = a.size
+        var j = b.size
+        while (i > 0 && j > 0) {
+            when {
+                a[i - 1] == b[j - 1] -> {
+                    userIndexes += i - 1
+                    expectedIndexes += j - 1
+                    i--
+                    j--
+                }
+                dp[i - 1][j] >= dp[i][j - 1] -> i--
+                else -> j--
+            }
+        }
+        return TokenAlignment(userIndexes, expectedIndexes)
+    }
+
+    private fun likelySameWord(
+        user: String,
+        expected: String,
+    ): Boolean {
+        if (abs(user.length - expected.length) > 3) return false
+        if (user.firstOrNull() != expected.firstOrNull()) return false
+        return true
+    }
+
+    private fun tokenKey(token: String): String = token.lowercase().trim { char -> char in TRIM_CHARS }
+
+    private fun words(text: String): List<String> = text.split(WHITESPACE).filter { it.isNotBlank() }
+
+    private val QUOTED_WORD = Regex("'([^']+)'")
+    private const val TRIM_CHARS = ".,;:!?¡¿\""
+    private val WHITESPACE = Regex("\\s+")
+
     fun effects(
         skipped: Boolean,
         isCorrect: Boolean,

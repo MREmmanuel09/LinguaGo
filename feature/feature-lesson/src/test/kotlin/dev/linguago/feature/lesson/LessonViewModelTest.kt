@@ -715,6 +715,93 @@ class LessonViewModelTest {
         assertEquals(0, viewModel.uiState.value.combo)
     }
 
+    @Test
+    fun `una respuesta escrita cercana da segunda oportunidad sin coste`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(translateExercise()), hearts = hearts, stt = stt)
+
+        viewModel.enterTokens("I use to go concerts but now I rarely go to")
+        viewModel.submitTokens()
+
+        val state = viewModel.uiState.value
+        val feedback = state.feedback
+        assertNotNull(feedback)
+        assertTrue(feedback?.nearMissSecondChance == true)
+        assertEquals(5, state.hearts)
+        assertEquals(0, state.combo)
+        assertTrue(state.mistakes.isEmpty())
+        assertNull(feedback?.correctAnswer)
+        assertTrue(feedback?.retryAvailable == true)
+        val wrong = state.chosenTokens.filter { token -> token.id in state.wrongTokenIds }.map { token -> token.text }
+        assertEquals(listOf("use", "to"), wrong)
+    }
+
+    @Test
+    fun `el segundo intento fallido descuenta un corazon`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel = viewModel(lesson = lessonWith(translateExercise()), hearts = hearts, stt = stt)
+
+        viewModel.enterTokens("I use to go concerts but now I rarely go to")
+        viewModel.submitTokens()
+        viewModel.retry()
+        viewModel.submitTokens()
+
+        val state = viewModel.uiState.value
+        assertEquals(4, state.hearts)
+        assertEquals(1, state.mistakes.size)
+        assertFalse(state.feedback?.nearMissSecondChance == true)
+    }
+
+    @Test
+    fun `el diagnostico real sustituye a la nota estatica falsa`() {
+        val hearts = FakeHearts(initial = 5)
+        val stt = FakeSttEngine()
+        val viewModel =
+            viewModel(
+                lesson =
+                    lessonWith(
+                        Exercise.ListenType(
+                            id = ExerciseId("l1"),
+                            transcription = "The encore was the best part of the night",
+                            audioText = "The encore was the best part of the night",
+                            feedbackOnError =
+                                Exercise.FeedbackOnError(
+                                    type = Exercise.FeedbackErrorType.SPELLING,
+                                    explanation = "Se escribe 'encore' con 'c' y 'night' con 'gh' muda.",
+                                ),
+                        ),
+                    ),
+                hearts = hearts,
+                stt = stt,
+            )
+
+        viewModel.updateTypedText("The encore it's the best part of the night")
+        viewModel.submitTypedText()
+
+        val feedback = viewModel.uiState.value.feedback
+        assertTrue(feedback?.nearMissSecondChance == true)
+        assertEquals("Cambiaste 'was' por 'it's'.", feedback?.nearMissHint)
+        // La nota estática de ortografía no se muestra: ya escribió bien esas palabras.
+        assertNull(feedback?.diagnostic)
+    }
+
+    private fun LessonViewModel.enterTokens(text: String) {
+        text.split(' ').filter { word -> word.isNotBlank() }.forEach { word ->
+            val token = uiState.value.availableTokens.firstOrNull { candidate -> candidate.text.equals(word, ignoreCase = true) }
+            if (token != null) toggleToken(token.id)
+        }
+    }
+
+    private fun translateExercise(): Exercise.Translate =
+        Exercise.Translate(
+            id = ExerciseId("t1"),
+            sourcePhrase = "Solía ir a conciertos, pero ahora rara vez voy",
+            correctTokens = listOf("I", "used", "to", "go", "to", "concerts", "but", "now", "I", "rarely", "go"),
+            distractorTokens = listOf("use"),
+        )
+
     private fun freeSpeaking(id: String): Exercise.FreeSpeakingPrompt =
         Exercise.FreeSpeakingPrompt(
             id = ExerciseId(id),

@@ -79,6 +79,10 @@ data class ExerciseFeedback(
     val pronunciationTip: List<String> = emptyList(),
     /** Aprobado parcial de producción oral: mensaje ámbar positivo. */
     val softSuccess: String? = null,
+    /** Primer intento cercano: segunda oportunidad ámbar sin coste. */
+    val nearMissSecondChance: Boolean = false,
+    /** Pista concreta de lo que hay que corregir (sin revelar la frase). */
+    val nearMissHint: String? = null,
 )
 
 /** Forma de responder la producción oral (ADR-071). */
@@ -207,6 +211,10 @@ data class LessonUiState(
     val recognized: String? = null,
     /** Intentos de voz del ejercicio actual (0 = ninguno, 1 = segunda oportunidad). */
     val currentVoiceAttempts: Int = 0,
+    /** Intentos calificados del ejercicio actual (0 = primero). */
+    val currentAttempt: Int = 0,
+    /** Fichas del usuario fuera de la LCS esperada: solo esas se marcan en rojo. */
+    val wrongTokenIds: Set<Int> = emptySet(),
     /** Token efímero: cada incremento pulsa el contador de vidas con el badge +1. */
     val heartRecoveredPulse: Int = 0,
     /** Par izquierda-derecha fallado en el tablero de emparejar (flash transitorio). */
@@ -1006,6 +1014,7 @@ class LessonViewModel
                     answerLocked = false,
                     submitting = false,
                     retryCount = current.retryCount + 1,
+                    wrongTokenIds = emptySet(),
                     listening = false,
                     recognized = null,
                     freeSpeaking =
@@ -1016,6 +1025,35 @@ class LessonViewModel
                         },
                 )
             }
+        }
+
+        /**
+         * Renuncia a la segunda oportunidad del aviso cercano: pierde un
+         * corazón y ve la respuesta. Re-califica la misma respuesta con el
+         * intento ya consumido para reutilizar las reglas estándar.
+         */
+        fun revealNearMiss() {
+            val state = _uiState.value
+            if (state.feedback?.nearMissSecondChance != true) return
+            val exercise = currentExercise() ?: return
+            val answer =
+                when (exercise) {
+                    is Exercise.Translate,
+                    is Exercise.OrderWords,
+                    -> ExerciseAnswer.TokenSequence(state.chosenTokens.map { token -> token.text })
+                    is Exercise.ListenType -> ExerciseAnswer.TypedText(state.typedText)
+                    is Exercise.ClozeDragDrop -> ExerciseAnswer.ClozeFilled(state.clozeFilled)
+                    else -> return
+                }
+            _uiState.update {
+                it.copy(
+                    feedback = null,
+                    answerLocked = false,
+                    submitting = false,
+                    currentAttempt = 1,
+                )
+            }
+            submitAnswer(answer)
         }
 
         /** Renuncia al reintento y revela la respuesta correcta (ADR-030). */
@@ -1224,6 +1262,8 @@ class LessonViewModel
                     listening = false,
                     recognized = null,
                     currentVoiceAttempts = 0,
+                    currentAttempt = 0,
+                    wrongTokenIds = emptySet(),
                 )
             }
             when (exercise) {
@@ -1369,11 +1409,17 @@ class LessonViewModel
                     !skipped &&
                     !correction &&
                     state.currentVoiceAttempts == 0
+            // Segundo intento cuando la respuesta escrita quedó cerca (≥ 70 %):
+            // no cuesta corazón y conserva fichas/texto para editar lo fallado.
+            val comparison =
+                if (skipped || correction) null else LessonAnswerRules.compare(exercise, answer)
+            val nearMissCandidate = LessonAnswerRules.isNearMiss(comparison, state.currentAttempt)
             val shouldConsumeHeart =
                 !correction &&
                     !dictationApproved &&
                     !voiceApproved &&
                     !firstVoiceAttempt &&
+                    !nearMissCandidate &&
                     RetryPolicy.shouldRequestHeartConsumption(consumeHeart, state.heartConsumedForExercise)
             _uiState.update { it.copy(submitting = true, answerLocked = true) }
             viewModelScope.launch {
@@ -1386,6 +1432,7 @@ class LessonViewModel
                         val isCorrect =
                             correctOverride ?: (grading.isCorrect || dictationApproved || voiceApproved)
                         val voiceSecondChance = firstVoiceAttempt && !grading.isCorrect
+                        val nearMissSecondChance = nearMissCandidate && !isCorrect
                         val correctedNow = correction && isCorrect && correctedMistakes.add(exercise.id.value)
                         // Un solo reintento por ejercicio en la revisión: si
                         // vuelve a fallar tras el re-encolado, se avanza.
@@ -1399,7 +1446,7 @@ class LessonViewModel
                         // calificado: el intento siguiente (o «Continuar») sí
                         // aplica la penalización estándar una sola vez.
                         val firstGrading =
-                            if (voiceSecondChance) {
+                            if (voiceSecondChance || nearMissSecondChance) {
                                 false
                             } else {
                                 gradedExercises.add(exercise.id.value)
@@ -1424,7 +1471,7 @@ class LessonViewModel
                                         allowRetry = allowRetry,
                                     )
                             val effects =
-                                if (voiceSecondChance) {
+                                if (voiceSecondChance || nearMissSecondChance) {
                                     // Aviso suave: conserva combo y no cuenta como error.
                                     AnswerEffects(
                                         nextCombo = current.combo,
@@ -1450,8 +1497,23 @@ class LessonViewModel
                                             when {
                                                 skipped -> null
                                                 voiceSecondChance -> voiceRetryHint(exercise, answer)
+                                                nearMissSecondChance -> null
                                                 dictationApproved -> null
-                                                else -> grading.diagnosticFeedback
+                                                else -> {
+                                                    val dynamic =
+                                                        comparison
+                                                            ?.let { LessonAnswerRules.describeMismatch(it) }
+                                                            .orEmpty()
+                                                    val static = grading.diagnosticFeedback
+                                                    val userText = comparison?.userTokens?.joinToString(" ") ?: ""
+                                                    when {
+                                                        dynamic.isNotEmpty() -> dynamic
+                                                        static == null -> null
+                                                        userText.isEmpty() ||
+                                                            LessonAnswerRules.staticNoteIsUseful(static, userText) -> static
+                                                        else -> null
+                                                    }
+                                                }
                                             },
                                         idiom = cultural?.idiom,
                                         culturalNote = cultural?.note,
@@ -1464,12 +1526,12 @@ class LessonViewModel
                                         // En tipos reintentables no revelamos la respuesta
                                         // para que el reintento siga siendo pedagógico.
                                         correctAnswer =
-                                            if (canRetry || skipped) {
+                                            if (canRetry || skipped || nearMissSecondChance) {
                                                 null
                                             } else {
                                                 exercise.answerKey()
                                             },
-                                        retryAvailable = canRetry,
+                                        retryAvailable = canRetry || nearMissSecondChance,
                                         nearMiss =
                                             (grading.nearMiss || voiceSecondChance) &&
                                                 !dictationApproved &&
@@ -1482,6 +1544,13 @@ class LessonViewModel
                                                 ?.missingWords
                                                 .orEmpty(),
                                         softSuccess = softSuccessMessage,
+                                        nearMissSecondChance = nearMissSecondChance,
+                                        nearMissHint =
+                                            if (nearMissSecondChance) {
+                                                comparison?.let { LessonAnswerRules.describeMismatch(it) }
+                                            } else {
+                                                null
+                                            },
                                         dictationCorrections =
                                             (dictation as? DictationEvaluation.AcceptedWithTypoWarning)
                                                 ?.corrections
@@ -1525,6 +1594,18 @@ class LessonViewModel
                                         current.currentVoiceAttempts + 1
                                     } else {
                                         current.currentVoiceAttempts
+                                    },
+                                currentAttempt =
+                                    if (skipped) current.currentAttempt else current.currentAttempt + 1,
+                                wrongTokenIds =
+                                    if (isCorrect || skipped) {
+                                        emptySet()
+                                    } else {
+                                        comparison
+                                            ?.wrongUserIndexes
+                                            ?.mapNotNull { index -> current.chosenTokens.getOrNull(index)?.id }
+                                            ?.toSet()
+                                            .orEmpty()
                                     },
                             )
                         }

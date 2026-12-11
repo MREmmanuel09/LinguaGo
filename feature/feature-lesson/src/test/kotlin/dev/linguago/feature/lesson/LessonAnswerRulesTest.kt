@@ -1,5 +1,8 @@
 package dev.linguago.feature.lesson
 
+import dev.linguago.core.domain.model.Exercise
+import dev.linguago.core.domain.model.ExerciseId
+import dev.linguago.core.domain.usecase.ExerciseAnswer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -371,5 +374,70 @@ class LessonAnswerRulesTest {
         assertTrue(FreeSpeakingRules.isJustifiedFailure(detectedWords = 4, matchedKeyIdeas = 2, selfAssessmentScore = 2f))
         assertTrue(FreeSpeakingRules.isJustifiedFailure(detectedWords = 12, matchedKeyIdeas = 0, selfAssessmentScore = 2f))
         assertTrue(FreeSpeakingRules.isJustifiedFailure(detectedWords = 12, matchedKeyIdeas = 2, selfAssessmentScore = 1f))
+    }
+
+    // --- Segunda oportunidad en ejercicios escritos: LCS y diagnóstico ---
+
+    private fun translateExercise(): Exercise.Translate =
+        Exercise.Translate(
+            id = ExerciseId("t1"),
+            sourcePhrase = "Solía ir a conciertos, pero ahora rara vez voy",
+            correctTokens = listOf("I", "used", "to", "go", "to", "concerts", "but", "now", "I", "rarely", "go"),
+        )
+
+    @Test
+    fun `la alineacion lcs marca solo las fichas desubicadas`() {
+        val comparison =
+            LessonAnswerRules.compare(
+                translateExercise(),
+                ExerciseAnswer.TokenSequence(
+                    listOf("I", "use", "to", "go", "concerts", "but", "now", "I", "rarely", "go", "to"),
+                ),
+            )!!
+
+        assertEquals(listOf(1, 10), comparison.wrongUserIndexes)
+        assertTrue(comparison.similarity >= LessonAnswerRules.NEAR_MISS_SIMILARITY)
+        assertEquals(
+            "Cambiaste 'used' por 'use'. Revisa la posición de 'to'.",
+            LessonAnswerRules.describeMismatch(comparison),
+        )
+    }
+
+    @Test
+    fun `diagnostica sustitucion faltante sobrante y orden`() {
+        assertEquals(
+            "Cambiaste 'was' por 'it's'.",
+            LessonAnswerRules.describeMismatch(
+                listOf("The", "encore", "it's", "the", "best", "part", "of", "the", "night"),
+                listOf("The", "encore", "was", "the", "best", "part", "of", "the", "night"),
+            ),
+        )
+        assertEquals(
+            "Faltó la palabra 'now'.",
+            LessonAnswerRules.describeMismatch(listOf("I", "go", "home"), listOf("I", "go", "home", "now")),
+        )
+        assertEquals(
+            "Sobra 'please' al final.",
+            LessonAnswerRules.describeMismatch(
+                listOf("I", "go", "home", "now", "please"),
+                listOf("I", "go", "home", "now"),
+            ),
+        )
+        assertEquals(
+            "Revisa el orden de 'were' y 'waiting'.",
+            LessonAnswerRules.describeMismatch(
+                listOf("we", "waiting", "were", "outside"),
+                listOf("we", "were", "waiting", "outside"),
+            ),
+        )
+    }
+
+    @Test
+    fun `una nota estatica se descarta si sus palabras ya estan bien escritas`() {
+        val note = "Se escribe 'encore' con 'c' y 'night' con 'gh' muda."
+        assertFalse(
+            LessonAnswerRules.staticNoteIsUseful(note, "The encore it's the best part of the night"),
+        )
+        assertTrue(LessonAnswerRules.staticNoteIsUseful(note, "The encor was the best part"))
     }
 }
