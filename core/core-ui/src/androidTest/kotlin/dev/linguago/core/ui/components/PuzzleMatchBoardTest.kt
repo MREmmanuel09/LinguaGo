@@ -85,6 +85,13 @@ class PuzzleMatchBoardTest {
     }
 
     @Test
+    fun el_modo_de_validacion_inmediata_no_deja_boton_de_comprobar() {
+        board(matched = mapOf(0 to 0))
+
+        compose.onNodeWithText("Comprobar").assertDoesNotExist()
+    }
+
+    @Test
     fun un_fallo_muestra_error_y_no_borra_los_pares_acertados() {
         board(
             selectedLeft = 2,

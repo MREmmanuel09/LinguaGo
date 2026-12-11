@@ -608,7 +608,7 @@ class LessonViewModelTest {
             assertEquals(3, viewModel.uiState.value.matched.size)
             assertNull(viewModel.uiState.value.feedback)
 
-            advanceTimeBy(400)
+            advanceTimeBy(450)
 
             val state = viewModel.uiState.value
             assertNotNull(state.feedback)

@@ -90,6 +90,63 @@ class LessonBriefBuilderTest {
         assertEquals("Tema de la lección", brief.sections.single().heading)
     }
 
+    @Test
+    fun `prioriza ejemplos alineados con la gramatica`() {
+        val lesson =
+            lesson(
+                grammarPoints =
+                    listOf(
+                        GrammarPoint(GrammarPointId("gp-past-continuous"), "Past continuous vs past simple"),
+                        GrammarPoint(GrammarPointId("gp-used-to"), "Used to"),
+                    ),
+                microLesson =
+                    MicroLesson(
+                        title = "Un concierto inolvidable",
+                        sections =
+                            listOf(
+                                MicroLessonSection(
+                                    heading = "Lengua en contexto",
+                                    body = "Modismo de la lección.",
+                                    examples =
+                                        listOf(
+                                            MicroLessonExample("de uvas a peras", "once in a blue moon"),
+                                        ),
+                                ),
+                            ),
+                    ),
+                exercises =
+                    listOf(
+                        Exercise.Translate(
+                            id = ExerciseId("e1"),
+                            sourcePhrase = "Estábamos esperando cuando empezó la banda.",
+                            correctTokens = listOf("We", "were", "waiting", "when", "the", "band", "started."),
+                        ),
+                        Exercise.Translate(
+                            id = ExerciseId("e2"),
+                            sourcePhrase = "Solía ir a conciertos.",
+                            correctTokens = listOf("I", "used", "to", "go", "to", "concerts."),
+                        ),
+                    ),
+            )
+
+        val brief = LessonBriefBuilder.build(lesson)
+
+        assertEquals("Ejemplos de la lección", brief.sections.first().heading)
+        val targets =
+            brief.sections
+                .first()
+                .examples
+                .map { example -> example.target }
+        assertTrue(targets.any { target -> target.contains("were waiting") })
+        assertTrue(targets.any { target -> target.contains("used to") })
+        // El modismo queda como complemento después.
+        assertTrue(
+            brief.sections.drop(1).flatMap { section -> section.examples }.any { example ->
+                example.target == "once in a blue moon"
+            },
+        )
+    }
+
     private fun lesson(
         microLesson: MicroLesson? = null,
         scenario: String? = null,

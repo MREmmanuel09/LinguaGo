@@ -2,6 +2,8 @@ package dev.linguago.feature.lesson
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.linguago.core.ui.theme.LinguaTheme
@@ -28,6 +30,18 @@ class LessonBriefScreenTest {
                             sections =
                                 listOf(
                                     LessonBriefSectionUi(
+                                        heading = "Ejemplos de la lección",
+                                        body = "Así se ven las estructuras que vas a practicar.",
+                                        examples =
+                                            listOf(
+                                                LessonBriefExampleUi(
+                                                    source = "Estábamos esperando.",
+                                                    target = "We were waiting.",
+                                                    note = "Ilustra «Past continuous vs past simple».",
+                                                ),
+                                            ),
+                                    ),
+                                    LessonBriefSectionUi(
                                         heading = "Lengua en contexto",
                                         body = "will, going to y presente continuo para planes; tags para confirmar.",
                                         examples =
@@ -51,15 +65,17 @@ class LessonBriefScreenTest {
             }
         }
 
-        compose.onNodeWithText("Future forms").assertExists()
-        compose.onNodeWithText("Question tags").assertExists()
+        compose.onNodeWithText("Ejemplos de la lección").assertExists()
+        compose.onNodeWithText("We were waiting.").assertExists()
+        compose.onAllNodesWithText("Future forms").onFirst().assertExists()
+        compose.onAllNodesWithText("Question tags").onFirst().assertExists()
         // Regla y ejemplos viven en la misma tarjeta (pareados).
         compose
             .onNodeWithText("will, going to y presente continuo para planes; tags para confirmar.")
             .assertExists()
-        compose.onNodeWithText("Ejemplo 1").assertExists()
+        compose.onAllNodesWithText("Ejemplo 1").onFirst().assertExists()
         compose.onNodeWithText("We're meeting on Saturday, aren't we?").assertExists()
-        compose.onNodeWithText("Ejemplo 2").assertExists()
+        compose.onAllNodesWithText("Ejemplo 2").onFirst().assertExists()
         compose.onNodeWithText("See you later.").assertExists()
         compose.onNodeWithText("Nos vemos luego.").assertExists()
         compose.onNodeWithText("Empezar lección").assertIsDisplayed()

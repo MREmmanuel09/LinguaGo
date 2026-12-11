@@ -1875,6 +1875,6 @@ class LessonViewModel
             private const val MAX_SELF_ASSESSMENT_LEVEL = 2
             private const val MISMATCH_FLASH_MILLIS = 350L
             private const val VOICE_MUTE_MILLIS = 15 * 60_000L
-            private const val CLOSE_MATCH_DELAY_MILLIS = 350L
+            private const val CLOSE_MATCH_DELAY_MILLIS = 400L
         }
     }
