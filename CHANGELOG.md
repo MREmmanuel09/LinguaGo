@@ -6,6 +6,40 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.9.0] - 2026-12-10
+
+### Añadido
+
+- **Glosario en opciones y fichas:** long-press en tarjetas de opción, fichas del
+  banco de palabras, opciones de «Completa la frase» y piezas de «Empareja las
+  columnas», con la burbuja persistente hasta tocar fuera y háptica de
+  long-press. `LessonGlossary.lookupPhrase` resuelve frases completas o compone
+  palabra a palabra, y el respaldo curado suma vocabulario B1.
+- **Segunda oportunidad cuando la respuesta está cerca (≥ 70 %):** sin coste de
+  corazón ni combo, con pista concreta, «Corregir ahora» (conserva fichas y
+  texto) y «Ver respuesta (pierde 1 ❤️)». El resaltado por LCS marca solo las
+  fichas erróneas y el diagnóstico es dinámico.
+- **Modo escrito en Producción oral:** selector Hablar/Escribir, campo
+  multilínea con contador de palabras y conectores B1 insertables; en modo
+  escrito el resultado ofrece «Editar respuesta» con icono de edición.
+
+### Cambiado
+
+- **Detección B1 de producción oral:** ideas clave por léxicos semánticos
+  (frecuencia, escena musical, valoración) y etiquetas reales
+  (`Hábito / frecuencia (never / used to)`, contraste, causa…); una respuesta
+  de 12+ palabras ya no queda en 0/N.
+- **Brief alineado con la gramática:** un ejemplo real por `grammarPoint`
+  antes de los modismos.
+
+### Corregido
+
+- **Palabras faltantes en «Escucha y repite»:** algoritmo único por multiset
+  con tolerancia fonética; una palabra reconocida nunca se lista como faltante
+  y `VoiceRetryPanel` resalta las que faltan dentro de la frase objetivo.
+- **Cierre de parejas:** pausa de 400 ms antes del feedback verde para ver el
+  último par cerrarse.
+
 ## [3.8.1] - 2026-12-10
 
 ### Añadido
