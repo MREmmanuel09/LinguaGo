@@ -173,7 +173,15 @@ public object FreeSpeakingAnalyzer {
     ): Int {
         val heard = tokens(text)
         if (heard.isEmpty()) return 0
-        return clusters.count { cluster -> isClusterCovered(cluster, heard) }
+        val covered = clusters.count { cluster -> isClusterCovered(cluster, heard) }
+        if (covered > 0 || heard.size < MIN_WORDS_FOR_BENEFIT) return covered
+        // Una respuesta larga y semánticamente rica no merece 0/N: al menos
+        // se le abona una idea cuando usa marcadores de intención.
+        val hasIntent =
+            INTENT_LEXICONS.any { lexicon ->
+                heard.any { word -> lexicon.any { key -> wordsMatch(key, word) } }
+            }
+        return if (hasIntent) 1 else covered
     }
 
     /** Primer término de cada idea clave no cubierta (para sugerencias). */
@@ -224,8 +232,10 @@ public object FreeSpeakingAnalyzer {
         if (hasPastContinuous(tokens) && pastSimple) labels += "Past continuous vs past simple"
         if (tokens.any { token -> token == "because" }) labels += "Conector de causa (because)"
         if (pastSimple) labels += "Pasado simple"
-        if (tokens.zipWithNext().any { (first, second) -> first == "used" && second == "to" }) {
-            labels += "Hábito pasado (used to)"
+        if (tokens.zipWithNext().any { (first, second) -> first == "used" && second == "to" } ||
+            tokens.any { token -> token in FREQUENCY_MARKERS }
+        ) {
+            labels += "Hábito / frecuencia (never / used to)"
         }
         if (hasOpinion(tokens)) labels += "Opinión / preferencia"
         if (tokens.any { token -> token in CONTRAST_CONNECTORS }) labels += "Contraste (but / although)"
@@ -296,6 +306,9 @@ public object FreeSpeakingAnalyzer {
         }
 
     private const val FUZZY_MIN_LENGTH = 4
+    private const val MIN_WORDS_FOR_BENEFIT = 12
+    private val FREQUENCY_MARKERS =
+        setOf("never", "always", "usually", "often", "sometimes", "rarely", "seldom", "every", "once", "twice")
     private val RELATIVE_MARKERS = setOf("who", "which", "where")
     private val RELATIVE_FOLLOWERS =
         setOf(
@@ -381,12 +394,73 @@ public object FreeSpeakingAnalyzer {
     /** Grupos léxicos B1 para reconocer ideas clave por intención. */
     private val INTENT_LEXICONS =
         listOf(
-            // Contexto / hábito pasado.
-            setOf("used", "went", "was", "were", "before", "last", "years", "ago", "when", "never", "yesterday"),
-            // Evento / escena.
-            setOf("concert", "band", "music", "show", "stage", "song", "played", "sang", "crowd", "singer"),
-            // Reacción / opinión / sentimiento.
-            setOf("favorite", "favourite", "liked", "loved", "amazing", "unforgettable", "excited", "happy", "recommend", "because"),
+            // Frecuencia / contexto temporal.
+            setOf(
+                "never",
+                "always",
+                "usually",
+                "often",
+                "sometimes",
+                "rarely",
+                "used",
+                "went",
+                "was",
+                "were",
+                "before",
+                "last",
+                "years",
+                "ago",
+                "when",
+                "yesterday",
+                "today",
+                "now",
+                "every",
+            ),
+            // Evento / escena musical.
+            setOf(
+                "concert",
+                "concerts",
+                "band",
+                "bands",
+                "music",
+                "show",
+                "stage",
+                "song",
+                "songs",
+                "played",
+                "sang",
+                "singer",
+                "crowd",
+                "rock",
+                "guitar",
+                "album",
+                "encore",
+                "doors",
+                "started",
+                "night",
+            ),
+            // Valoración / motivo / sentimiento.
+            setOf(
+                "favorite",
+                "favourite",
+                "liked",
+                "like",
+                "loved",
+                "love",
+                "great",
+                "amazing",
+                "good",
+                "nice",
+                "best",
+                "unforgettable",
+                "excited",
+                "happy",
+                "recommend",
+                "because",
+                "enjoy",
+                "idea",
+                "felt",
+            ),
         )
     private val AUXILIARIES = setOf("have", "has", "had")
     private val IRREGULAR_PARTICIPLES =

@@ -26,7 +26,7 @@ class FreeSpeakingPanelTest {
 
     private val modelAnswer = "Last year I made a decision and changed jobs to keep growing."
 
-    private fun reviewPanel() {
+    private fun reviewPanel(writtenMode: Boolean = false) {
         compose.setContent {
             LinguaTheme {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -54,6 +54,7 @@ class FreeSpeakingPanelTest {
                         criteria = listOf("Fluidez", "Vocabulario", "Ideas"),
                         selfAssessment = emptyMap(),
                         audioAvailable = true,
+                        writtenMode = writtenMode,
                         onStart = {},
                         onStop = {},
                         onRate = { _, _ -> },
@@ -76,6 +77,14 @@ class FreeSpeakingPanelTest {
             .onNodeWithText("Sugerencia: menciona por qué vale la pena o pon un ejemplo para sumar otra idea clave.")
             .assertIsDisplayed()
         compose.onNodeWithText("Autoevaluación").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun en_modo_escribir_el_resultado_ofrece_editar_respuesta() {
+        reviewPanel(writtenMode = true)
+
+        compose.onNodeWithText("Editar respuesta").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Reintentar grabación").assertDoesNotExist()
     }
 
     @Test

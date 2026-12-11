@@ -260,9 +260,10 @@ private fun ReviewSection(
             color = linguaExtendedColors().warningInk,
         )
         PrimaryButton3D(
-            text = "Reintentar grabación",
+            text = if (written) "Editar respuesta" else "Reintentar grabación",
             onClick = onRestartRecording,
             modifier = Modifier.fillMaxWidth(),
+            iconRes = if (written) LinguaIcons.EditRes else null,
         )
     } else if (feedback != null) {
         TextButton(

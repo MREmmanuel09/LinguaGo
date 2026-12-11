@@ -272,6 +272,21 @@ class LessonAnswerRulesTest {
         )
     }
 
+    @Test
+    fun `una respuesta coherente detecta gramatica y al menos dos ideas`() {
+        val text =
+            "I never go to concert but it's a great idea to make in a future, " +
+                "because a really like the rock bands"
+
+        val labels = FreeSpeakingAnalyzer.b1GrammarLabels(text)
+        assertTrue("Contraste (but / although)" in labels)
+        assertTrue("Conector de causa (because)" in labels)
+        assertTrue("Hábito / frecuencia (never / used to)" in labels)
+
+        val clusters = listOf(listOf("concerts"), listOf("great idea"), listOf("rock bands"))
+        assertTrue(FreeSpeakingAnalyzer.keyIdeasCovered(clusters, text) >= 2)
+    }
+
     // --- Producción oral libre: aprobación calibrada ---
 
     @Test
@@ -333,7 +348,10 @@ class LessonAnswerRulesTest {
         assertTrue("Tiempo compuesto" in FreeSpeakingAnalyzer.b1GrammarLabels("I have seen that film"))
         assertTrue("Modal" in FreeSpeakingAnalyzer.b1GrammarLabels("I would try again"))
         assertTrue("Recomendación" in FreeSpeakingAnalyzer.b1GrammarLabels("I would recommend this book"))
-        assertTrue("Hábito pasado (used to)" in FreeSpeakingAnalyzer.b1GrammarLabels("I used to go to concerts"))
+        assertTrue(
+            "Hábito / frecuencia (never / used to)" in
+                FreeSpeakingAnalyzer.b1GrammarLabels("I used to go to concerts"),
+        )
         assertEquals(emptyList<String>(), FreeSpeakingAnalyzer.b1GrammarLabels(""))
     }
 

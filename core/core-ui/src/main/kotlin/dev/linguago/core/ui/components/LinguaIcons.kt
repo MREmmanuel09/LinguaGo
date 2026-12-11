@@ -15,6 +15,7 @@ object LinguaIcons {
     val ProfileRes: Int = R.drawable.ic_profile
     val SettingsRes: Int = R.drawable.ic_settings
     val CheckRes: Int = R.drawable.ic_check
+    val EditRes: Int = R.drawable.ic_edit
     val CloseRes: Int = R.drawable.ic_close
     val HeartRes: Int = R.drawable.ic_heart
     val ChestRes: Int = R.drawable.ic_chest
