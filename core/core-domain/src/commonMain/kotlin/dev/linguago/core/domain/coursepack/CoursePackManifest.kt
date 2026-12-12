@@ -6,6 +6,7 @@ import dev.linguago.core.domain.glossary.LessonGlossary
 import dev.linguago.core.domain.model.CefrLevel
 import dev.linguago.core.domain.model.GlossaryEntry
 import dev.linguago.core.domain.model.Unit
+import dev.linguago.core.domain.reading.GuidedReadingExercise
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -57,6 +58,9 @@ public interface CoursePackRepository {
 
     /** Persiste los `packId` activos; un conjunto vacío desactiva el glosario extra. */
     public suspend fun setActivePacks(packIds: Set<String>): Result<kotlin.Unit>
+
+    /** Lecturas guiadas empaquetadas (`assets/readings/guided_readings.json`). */
+    public suspend fun guidedReadings(): Result<List<GuidedReadingExercise>>
 
     /** Glosario fusionado de los paquetes activos (término normalizado → traducciones). */
     public suspend fun activeGlossary(): Result<Map<String, List<String>>>

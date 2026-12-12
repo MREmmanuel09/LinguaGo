@@ -11,6 +11,8 @@ import dev.linguago.core.domain.coursepack.CoursePackGlossary
 import dev.linguago.core.domain.coursepack.CoursePackJson
 import dev.linguago.core.domain.coursepack.CoursePackManifest
 import dev.linguago.core.domain.coursepack.CoursePackRepository
+import dev.linguago.core.domain.reading.GuidedReadingExercise
+import dev.linguago.core.domain.reading.GuidedReadingParser
 import dev.linguago.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -85,6 +87,17 @@ public class CoursePackRepositoryImpl
                 }
             }
 
+        override suspend fun guidedReadings(): Result<List<GuidedReadingExercise>> =
+            withContext(dispatchers.io) {
+                val raw =
+                    assets.readText(GUIDED_READINGS_PATH)
+                        ?: return@withContext Result.success(emptyList())
+                when (val parsed = GuidedReadingParser.parse(raw)) {
+                    is GuidedReadingParser.ParseResult.Success -> Result.success(parsed.readings)
+                    is GuidedReadingParser.ParseResult.Failure -> Result.error(LinguaError.InvalidContent)
+                }
+            }
+
         override suspend fun setActivePacks(packIds: Set<String>): Result<kotlin.Unit> {
             settings.updateActiveCoursePackIds(packIds.filter { packId -> packId.isNotBlank() }.toSet())
             return Result.success(kotlin.Unit)
@@ -150,6 +163,7 @@ public class CoursePackRepositoryImpl
         private fun packFileName(packId: String): String = "$packId$PACK_EXTENSION"
 
         private companion object {
+            private const val GUIDED_READINGS_PATH = "readings/guided_readings.json"
             const val PACKS_DIR = "packs"
             const val PACK_EXTENSION = ".json"
         }

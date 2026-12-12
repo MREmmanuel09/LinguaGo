@@ -84,6 +84,8 @@ import dev.linguago.core.ui.components.ClozeDragDropBoard
 import dev.linguago.core.ui.components.DialoguePromptBubble
 import dev.linguago.core.ui.components.FeedbackSheet
 import dev.linguago.core.ui.components.FreeSpeakingPanel
+import dev.linguago.core.ui.components.GuidedReadingScreen
+import dev.linguago.core.ui.components.GuidedReadingUiState
 import dev.linguago.core.ui.components.HeartsCounter
 import dev.linguago.core.ui.components.InfoBanner
 import dev.linguago.core.ui.components.LinguaProgressBar
@@ -226,6 +228,12 @@ fun LessonScreen(
         onPlayAudio = viewModel::playAudio,
         onPlayAtSpeed = viewModel::playAudioAtSpeed,
         onRevealNearMiss = viewModel::revealNearMiss,
+        onOpenGuidedReading = viewModel::openGuidedReading,
+        onGuidedPlayPause = viewModel::toggleGuidedPlayback,
+        onGuidedSpeed = viewModel::setGuidedSpeed,
+        onGuidedPause = viewModel::pauseGuidedForGlossary,
+        onGuidedAnswer = viewModel::rateGuidedQuestion,
+        onGuidedClose = viewModel::closeGuidedReading,
         onBeginLesson = viewModel::beginLesson,
         onOpenBrief = viewModel::openBrief,
         onExit = onExit,
@@ -302,6 +310,12 @@ private fun LessonContent(
     onPlayAudio: () -> Unit,
     onPlayAtSpeed: (Float) -> Unit,
     onRevealNearMiss: () -> Unit,
+    onOpenGuidedReading: () -> Unit,
+    onGuidedPlayPause: () -> Unit,
+    onGuidedSpeed: (Float) -> Unit,
+    onGuidedPause: () -> Unit,
+    onGuidedAnswer: (Int, Int) -> Unit,
+    onGuidedClose: () -> Unit,
     onBeginLesson: () -> Unit,
     onOpenBrief: () -> Unit,
     onExit: () -> Unit,
@@ -347,6 +361,27 @@ private fun LessonContent(
                 onCancel = onDismissMistakes,
                 modifier = modifier,
             )
+        uiState.guidedReadingVisible && uiState.guidedReading != null ->
+            GuidedReadingScreen(
+                state =
+                    GuidedReadingUiState(
+                        title = uiState.guidedReading.title,
+                        text = uiState.guidedReading.text,
+                        words = uiState.guidedReading.words,
+                        activeWordIndex = uiState.guidedWordIndex,
+                        playing = uiState.guidedPlaying,
+                        speed = uiState.guidedSpeed,
+                        questions = uiState.guidedReading.questions,
+                        answers = uiState.guidedAnswers,
+                        glossary = uiState.glossary,
+                    ),
+                onPlayPause = onGuidedPlayPause,
+                onSpeedChange = onGuidedSpeed,
+                onPauseForGlossary = onGuidedPause,
+                onQuestionAnswer = onGuidedAnswer,
+                onContinue = onGuidedClose,
+                modifier = modifier,
+            )
         uiState.briefVisible && uiState.brief != null ->
             LessonBriefScreen(
                 brief = uiState.brief,
@@ -354,6 +389,7 @@ private fun LessonContent(
                 onStart = onBeginLesson,
                 onExit = onExit,
                 modifier = modifier,
+                onReadGuided = if (uiState.guidedReading != null) onOpenGuidedReading else null,
             )
         else ->
             ExerciseStage(

@@ -29,6 +29,8 @@ import dev.linguago.core.domain.model.GrammarPoint
 import dev.linguago.core.domain.model.Language
 import dev.linguago.core.domain.model.LessonId
 import dev.linguago.core.domain.model.LessonSession
+import dev.linguago.core.domain.reading.GuidedReadingExercise
+import dev.linguago.core.domain.reading.WordRangeTracker
 import dev.linguago.core.domain.repository.HeartsRepository
 import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.repository.ReviewRepository
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -264,6 +267,13 @@ data class LessonUiState(
     val tokens: TokensState = TokensState(),
     val pairs: PairsState = PairsState(),
     val result: ResultState = ResultState(),
+    // Lectura Guiada Sincronizada (ADR-079): disponible según el nivel.
+    val guidedReading: GuidedReadingExercise? = null,
+    val guidedReadingVisible: Boolean = false,
+    val guidedWordIndex: Int = -1,
+    val guidedPlaying: Boolean = false,
+    val guidedSpeed: Float = 1f,
+    val guidedAnswers: Map<Int, Int> = emptyMap(),
 ) {
     /** Voz silenciada temporalmente: se omite SpeakRepeat o se escribe la respuesta. */
     val voiceMuted: Boolean
@@ -325,6 +335,9 @@ class LessonViewModel
 
         /** Estado mutable de la sesión: vidas, banderas y sets de calificación. */
         private val sessionState = LessonSessionState()
+        private var guidedTracker: WordRangeTracker? = null
+        private var guidedJob: Job? = null
+        private var guidedStartedAt: Long = 0L
 
         init {
             viewModelScope.launch {
@@ -1155,6 +1168,7 @@ class LessonViewModel
                 }
             sessionState.begin(initialHearts)
             val brief = LessonBriefBuilder.build(session.lesson)
+            val guidedReading = loadGuidedReading(session)
             // Opciones en orden aleatorio en cada intento: el contenido trae
             // casi siempre la correcta primero (MultipleChoice 100%) y así se
             // aprende la respuesta, no la posición. El correctIndex se remapea
@@ -1198,6 +1212,7 @@ class LessonViewModel
                     exercises = exercises,
                     index = restoredIndex,
                     glossary = glossaryFor(session.course),
+                    guidedReading = guidedReading,
                     hearts = sessionState.hearts,
                     result =
                         it.result.copy(
@@ -1244,6 +1259,95 @@ class LessonViewModel
                     }
                 }
             }
+        }
+
+        /** Lectura guiada más cercana al nivel de la lección (mayor <= nivel). */
+        private suspend fun loadGuidedReading(session: LessonSession): GuidedReadingExercise? {
+            val readings =
+                when (val loaded = coursePackRepository.guidedReadings()) {
+                    is Result.Success -> loaded.value
+                    is Result.Error -> emptyList()
+                }
+            val level = session.lesson.cefrLevel.ordinal
+            return readings
+                .filter { reading -> reading.cefrLevel.ordinal <= level }
+                .maxByOrNull { reading -> reading.cefrLevel.ordinal }
+        }
+
+        /** Abre la lectura guiada de la lección si hay una para su nivel. */
+        fun openGuidedReading() {
+            if (_uiState.value.guidedReading == null) return
+            _uiState.update {
+                it.copy(guidedReadingVisible = true, guidedAnswers = emptyMap(), guidedWordIndex = -1)
+            }
+        }
+
+        /** Cierra la lectura guiada deteniendo la voz. */
+        fun closeGuidedReading() {
+            stopGuidedPlayback()
+            _uiState.update { it.copy(guidedReadingVisible = false, guidedWordIndex = -1) }
+        }
+
+        /**
+         * Reproduce o pausa la lectura: el [WordRangeTracker] marca la palabra
+         * activa por tiempo mientras el TTS local lee el texto.
+         */
+        fun toggleGuidedPlayback() {
+            if (_uiState.value.guidedPlaying) {
+                stopGuidedPlayback()
+                return
+            }
+            val reading = _uiState.value.guidedReading ?: return
+            val language = targetLanguage ?: return
+            ttsEngine.stop()
+            guidedTracker = WordRangeTracker(reading.words).also { tracker -> tracker.reset() }
+            guidedStartedAt = System.currentTimeMillis()
+            _uiState.update { it.copy(guidedPlaying = true, guidedWordIndex = 0) }
+            guidedJob =
+                viewModelScope.launch {
+                    val ticker =
+                        launch {
+                            while (isActive) {
+                                val elapsed = System.currentTimeMillis() - guidedStartedAt
+                                val index = guidedTracker?.onTick(elapsed, _uiState.value.guidedSpeed) ?: -1
+                                _uiState.update { it.copy(guidedWordIndex = index) }
+                                delay(GUIDED_TICK_MILLIS)
+                            }
+                        }
+                    try {
+                        ttsEngine.speak(reading.text, language, speed = _uiState.value.guidedSpeed)
+                    } finally {
+                        ticker.cancel()
+                        guidedJob = null
+                        _uiState.update { it.copy(guidedPlaying = false) }
+                    }
+                }
+        }
+
+        /** Cambia la velocidad de lectura (1x, 0.75x, 0.50x). */
+        fun setGuidedSpeed(speed: Float) {
+            _uiState.update { it.copy(guidedSpeed = speed) }
+        }
+
+        /** Responde una pregunta de comprensión de la lectura. */
+        fun rateGuidedQuestion(
+            question: Int,
+            option: Int,
+        ) {
+            _uiState.update { it.copy(guidedAnswers = it.guidedAnswers + (question to option)) }
+        }
+
+        /** Long-press en la lectura: se pausa la voz para consultar el glosario. */
+        fun pauseGuidedForGlossary() {
+            stopGuidedPlayback()
+        }
+
+        private fun stopGuidedPlayback() {
+            guidedJob?.cancel()
+            guidedJob = null
+            ttsEngine.stop()
+            guidedTracker?.reset()
+            _uiState.update { it.copy(guidedPlaying = false) }
         }
 
         /**
@@ -1852,6 +1956,7 @@ class LessonViewModel
             private const val VOICE_MUTE_MILLIS = 15 * 60_000L
             private const val CLOSE_MATCH_DELAY_MILLIS = 400L
             private const val AUTO_COMPLETE_PAIR_MILLIS = 300L
+            private const val GUIDED_TICK_MILLIS = 50L
             private const val MAX_REVIEW_WORDS = 12
         }
     }

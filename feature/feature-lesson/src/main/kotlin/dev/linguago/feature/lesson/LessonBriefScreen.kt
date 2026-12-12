@@ -47,6 +47,7 @@ fun LessonBriefScreen(
     onStart: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
+    onReadGuided: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val feedback = LocalInteractionFeedback.current
@@ -71,6 +72,16 @@ fun LessonBriefScreen(
                         .weight(1f)
                         .semantics { heading() },
             )
+            if (onReadGuided != null) {
+                TextButton(
+                    onClick = {
+                        feedback.play(FeedbackCue.TAP)
+                        onReadGuided()
+                    },
+                ) {
+                    Text(text = "Lectura")
+                }
+            }
             TextButton(
                 onClick = {
                     feedback.play(FeedbackCue.TAP)

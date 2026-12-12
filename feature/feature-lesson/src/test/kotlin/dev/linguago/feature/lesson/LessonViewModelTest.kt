@@ -29,6 +29,7 @@ import dev.linguago.core.domain.model.LessonSession
 import dev.linguago.core.domain.model.StreakState
 import dev.linguago.core.domain.model.SyncSnapshot
 import dev.linguago.core.domain.model.WordProgress
+import dev.linguago.core.domain.reading.GuidedReadingExercise
 import dev.linguago.core.domain.repository.HeartsRepository
 import dev.linguago.core.domain.repository.ProgressRepository
 import dev.linguago.core.domain.repository.ReviewRepository
@@ -1010,6 +1011,8 @@ class LessonViewModelTest {
 
         override suspend fun activeGlossary(): Result<Map<String, List<String>>> =
             Result.success(packs.flatMap { pack -> pack.glossaryEntries }.associate { entry -> entry.term to entry.translations })
+
+        override suspend fun guidedReadings(): Result<List<GuidedReadingExercise>> = Result.success(emptyList())
     }
 
     private class StartLessonFake(
