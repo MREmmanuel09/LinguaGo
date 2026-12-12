@@ -6,6 +6,42 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.10.0] - 2026-12-11
+
+### Añadido
+
+- **Lectura Guiada Sincronizada:** modelo `GuidedReadingExercise`, motor
+  `WordRangeTracker` (rangos reales del TTS + respaldo temporal proporcional a
+  velocidad) y pantalla con resaltado de la palabra pronunciada, velocidades
+  `1x/0.75x/0.50x`, long-press que pausa el TTS y abre el glosario, y preguntas
+  de comprensión. Integrada en el flujo de lección y accesible desde la
+  micro-clase, con 3 lecturas empaquetadas (A1, A2, B1).
+- **Paquetes temáticos de curso:** manifiesto JSON versionado, repositorio que
+  descubre paquetes en `assets/packs/` e importados en `filesDir/course_packs`,
+  activación persistida y glosario técnico fusionado en el long-press. Primer
+  paquete «Inglés Técnico: Soporte TI y Redes» (2 unidades, 16 ejercicios, 22
+  términos de glosario).
+- **Tokens semánticos de alto contraste** (oro para racha/XP, cian para audio,
+  menta para aciertos, coral para errores/vidas) aplicados al HUD y al cierre.
+- **Resumen de lección rediseñado:** métricas principales, tarjeta de palabras
+  programadas para repaso espaciado y botón directo de continuar.
+- **Alineación fonética palabra por palabra** en la repetición oral
+  (verde/ámbar/rojo) con precisión y umbral mínimo en el panel de reintento.
+
+### Cambiado
+
+- Examen de Nivelación sin recortes: cabecera fija y zona de ejercicio con
+  scroll interno.
+- Emparejado de columnas más fluido: autocompletado del último par y deshacer
+  tocando cualquiera de sus dos piezas.
+
+### Corregido
+
+- **Examen de Nivelación:** sin contaminación de distractores entre niveles
+  CEFR; opciones saneadas al cargar.
+- **Audio:** mutex entre TTS y STT (el micrófono ya no captura la voz
+  sintetizada) y dictado escrito sin entrada por micrófono.
+
 ## [3.9.2] - 2026-12-11
 
 ### Corregido
