@@ -58,6 +58,7 @@ include(
     ":feature:feature-settings",
     ":feature:feature-review",
     ":feature:feature-placement",
+    ":feature:feature-glossary",
 )
 
 include(

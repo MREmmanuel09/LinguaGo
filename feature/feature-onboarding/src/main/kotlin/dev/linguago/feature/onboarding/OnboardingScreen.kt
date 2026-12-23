@@ -139,6 +139,14 @@ private fun OnboardingContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            } else if (uiState.tiles.isEmpty()) {
+                Text(
+                    text =
+                        "No hay contenido de cursos instalado en esta versión de la app. " +
+                            "Reinstala LinguaGo para recuperar los cursos disponibles.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             uiState.tiles.forEach { tile ->
                 OptionCard(
@@ -177,10 +185,10 @@ private fun OnboardingContent(
         Column {
             PrimaryButton3D(
                 text =
-                    if (uiState.selectedId == null) {
-                        "Elige un curso para continuar"
-                    } else {
-                        "Comenzar"
+                    when {
+                        !uiState.loading && uiState.tiles.isEmpty() -> "No hay cursos disponibles"
+                        uiState.selectedId == null -> "Elige un curso para continuar"
+                        else -> "Comenzar"
                     },
                 onClick = onConfirm,
                 enabled = uiState.selectedId != null && !uiState.saving,

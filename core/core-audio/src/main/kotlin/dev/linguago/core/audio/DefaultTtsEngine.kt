@@ -10,6 +10,13 @@ import javax.inject.Inject
  * sistema (siempre disponible y único fallback para japonés o textos sin
  * cobertura). [stateFor] refleja el warmup del motor offline; [isReadyFor]
  * incluye el fallback del sistema (sin I/O, ADR-020).
+ *
+ * Para palabras sueltas ([speakWord]) la cadena es Piper → sistema: si la
+ * voz offline está lista, pronuncia la entrada desde sus fonemas
+ * precalculados o, si no los hay, desde `lexicon.txt`; si no, el TTS del
+ * sistema. Japonés no tiene voz Piper instalada: hoy siempre cae al
+ * sistema y los clips offline ja quedan para una fase posterior guiada
+ * por spike.
  */
 public class DefaultTtsEngine
     @Inject
@@ -43,6 +50,14 @@ public class DefaultTtsEngine
                 piper.speak(text, language, speed)
             } else {
                 system.speak(text, language, speed)
+            }
+        }
+
+        override suspend fun speakWord(request: WordPronunciationRequest) {
+            if (piper.isReadyFor(request.language)) {
+                piper.speakWord(request)
+            } else {
+                system.speakWord(request)
             }
         }
     }

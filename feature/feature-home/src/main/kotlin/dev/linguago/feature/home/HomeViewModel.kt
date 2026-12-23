@@ -56,6 +56,7 @@ data class HomeUiState(
     val level: Int = 1,
     val xpIntoLevel: Float = 0f,
     val courses: List<CourseSwitchOption> = emptyList(),
+    val coursesLoaded: Boolean = false,
     val chestReward: ChestRewardUi? = null,
 )
 
@@ -87,6 +88,7 @@ class HomeViewModel
         private val loading = MutableStateFlow(true)
         private val dueCount = MutableStateFlow(0)
         private val courses = MutableStateFlow<List<CourseSwitchOption>>(emptyList())
+        private val coursesLoaded = MutableStateFlow(false)
         private val openedChests = MutableStateFlow<Set<String>>(emptySet())
         private val claimedChests = mutableSetOf<String>()
         private val chestReward = MutableStateFlow<ChestRewardUi?>(null)
@@ -128,10 +130,11 @@ class HomeViewModel
             }
 
         val uiState: StateFlow<HomeUiState> =
-            combine(courseState, dueCount, courses, chestReward) { base, dueReviews, available, reward ->
+            combine(courseState, dueCount, courses, chestReward, coursesLoaded) { base, dueReviews, available, reward, loaded ->
                 base.copy(
                     dueReviews = dueReviews,
                     courses = available,
+                    coursesLoaded = loaded,
                     chestReward = reward,
                 )
             }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
@@ -166,6 +169,7 @@ class HomeViewModel
                             }
                     is Result.Error -> Unit
                 }
+                coursesLoaded.value = true
             }
         }
 

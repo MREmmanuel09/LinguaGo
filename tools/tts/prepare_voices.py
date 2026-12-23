@@ -877,11 +877,25 @@ def prepare_voice(
     )
     config = load_voice_config(spec, voice_dir)
     strings = extract_strings(content_dir, spec)
+    words = set()
+    for key in strings:
+        words.update(word_tokens(key))
+
+    # Glosario de sonidos: además de las frases, una entry por palabra única
+    # para pronunciar entradas léxicas sueltas sin la frase completa. Se
+    # excluye lo ya cubierto por una clave y las de una letra («a», «y»):
+    # esas ya las resuelve lexicon.txt y una entry por letra inflaría
+    # phonemes.bin sin aportar pronunciación nueva.
+    existing_keys = {normalize_key(key) for key in strings}
+    word_keys = [
+        word for word in sorted(words) if len(word) >= 2 and word not in existing_keys
+    ]
+
     entries: list[tuple[str, list[list[int]]]] = []
     total_sentences = 0
     total_codepoints = 0
     mismatches = 0
-    for key in strings:
+    for key in [*strings, *word_keys]:
         sentences = sentences_for(key, spec.espeak_voice, espeak, config.clusters)
         if not sentences:
             continue
@@ -897,10 +911,6 @@ def prepare_voice(
         entries.append((key, encoded))
     if mismatches:
         raise RuntimeError(f"{spec.id}: {mismatches} frases con IDs distintos")
-
-    words = set()
-    for key in strings:
-        words.update(word_tokens(key))
 
     target_dir = output_dir or voice_dir
     target_dir.mkdir(parents=True, exist_ok=True)

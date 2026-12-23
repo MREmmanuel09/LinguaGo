@@ -45,6 +45,7 @@ import dev.linguago.core.ui.feedback.rememberInteractionFeedback
 import dev.linguago.core.ui.theme.LinguaTokens
 import dev.linguago.core.ui.theme.linguaExtendedColors
 import dev.linguago.core.ui.util.rememberAnimationsEnabled
+import dev.linguago.feature.glossary.GlossaryScreen
 import dev.linguago.feature.home.HomeScreen
 import dev.linguago.feature.lesson.LessonScreen
 import dev.linguago.feature.onboarding.OnboardingScreen
@@ -155,6 +156,19 @@ fun LinguaApp(
                 }
                 composable(Routes.PROFILE) {
                     ProfileScreen(
+                        onOpenGlossary = { navController.navigate(Routes.GLOSSARY) },
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+                composable(
+                    route = Routes.GLOSSARY,
+                    enterTransition = { pushEnter(animations) },
+                    exitTransition = { pushExit(animations) },
+                    popEnterTransition = { popEnter(animations) },
+                    popExitTransition = { popExit(animations) },
+                ) {
+                    GlossaryScreen(
+                        onBack = { navController.popBackStack() },
                         modifier = Modifier.padding(innerPadding),
                     )
                 }

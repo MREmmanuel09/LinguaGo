@@ -17,5 +17,14 @@ internal abstract class AudioModule {
     internal abstract fun bindsTtsEngine(impl: DefaultTtsEngine): TtsEngine
 
     @Binds
+    internal abstract fun bindsWordPronunciationPlayer(impl: DefaultWordPronunciationPlayer): WordPronunciationPlayer
+
+    @Binds
+    internal abstract fun bindsPronunciationClipLibrary(impl: AssetPronunciationClipLibrary): PronunciationClipLibrary
+
+    @Binds
+    internal abstract fun bindsClipPlayer(impl: MediaPlayerClipPlayer): ClipPlayer
+
+    @Binds
     internal abstract fun bindsSttEngine(impl: VoskSttEngine): SttEngine
 }

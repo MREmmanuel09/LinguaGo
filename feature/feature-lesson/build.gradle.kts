@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":core:core-domain"))
     implementation(project(":core:core-common"))
     implementation(project(":core:core-audio"))
+    implementation(project(":core:core-content"))
     implementation(platform(libs.compose.bom))
     testImplementation(libs.kotlinx.coroutines.test)
 

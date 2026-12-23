@@ -19,10 +19,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -67,9 +69,10 @@ public data class GuidedReadingUiState(
 
 /**
  * Lectura Guiada Sincronizada (ADR-079): resalta la palabra que se pronuncia,
- * permite long-press en cualquier palabra (pausa el TTS y abre la burbuja de
- * [LessonGlossary]) y muestra las preguntas de comprensión con el estilo de
- * opciones de la app. Sin red: el audio lo pone el `TextToSpeech` local.
+ * permite tap o long-press en cualquier palabra (pausa el TTS y abre la
+ * burbuja de [LessonGlossary]; el tap además avisa por [onWordTap]) y muestra
+ * las preguntas de comprensión con el estilo de opciones de la app. Sin red:
+ * el audio lo pone el `TextToSpeech` local.
  */
 @Composable
 public fun GuidedReadingScreen(
@@ -80,6 +83,8 @@ public fun GuidedReadingScreen(
     onQuestionAnswer: (question: Int, option: Int) -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Palabra tocada con tap (además del long-press, que no avisa). */
+    onWordTap: (String) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val extended = linguaExtendedColors()
@@ -88,6 +93,32 @@ public fun GuidedReadingScreen(
     var layout by remember(state.text) { mutableStateOf<TextLayoutResult?>(null) }
     var tooltip by remember(state.text) { mutableStateOf<GlossaryTooltip?>(null) }
     val highlight = extended.semanticCyan.copy(alpha = 0.22f)
+    val currentOnWordTap by rememberUpdatedState(onWordTap)
+
+    fun handleWordAt(
+        position: Offset,
+        isLongPress: Boolean = false,
+    ) {
+        val result = layout ?: return
+        val offset = result.getOffsetForPosition(position)
+        val index = wordIndexAt(state.words, offset) ?: return
+        val word = state.words[index]
+        val translations =
+            LessonGlossary.lookupPhrase(state.glossary, word.text)
+                ?: listOf("Sin traducción en el glosario")
+        if (isLongPress) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (state.playing) onPauseForGlossary()
+        if (!isLongPress) currentOnWordTap(word.text)
+        val box = result.getBoundingBox(offset)
+        tooltip =
+            GlossaryTooltip(
+                term = word.text,
+                translations = translations,
+                x = box.left.toInt(),
+                y = box.top.toInt(),
+                width = box.width.toInt(),
+            )
+    }
 
     val annotated =
         remember(state.text, state.words, state.activeWordIndex, highlight) {
@@ -146,25 +177,9 @@ public fun GuidedReadingScreen(
                 modifier =
                     Modifier.pointerInput(state.words, state.glossary) {
                         detectTapGestures(
+                            onTap = { position -> handleWordAt(position) },
                             onLongPress = { position ->
-                                val result = layout ?: return@detectTapGestures
-                                val offset = result.getOffsetForPosition(position)
-                                val index = wordIndexAt(state.words, offset) ?: return@detectTapGestures
-                                val word = state.words[index]
-                                val translations =
-                                    LessonGlossary.lookupPhrase(state.glossary, word.text)
-                                        ?: listOf("Sin traducción en el glosario")
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (state.playing) onPauseForGlossary()
-                                val box = result.getBoundingBox(offset)
-                                tooltip =
-                                    GlossaryTooltip(
-                                        term = word.text,
-                                        translations = translations,
-                                        x = box.left.toInt(),
-                                        y = box.top.toInt(),
-                                        width = box.width.toInt(),
-                                    )
+                                handleWordAt(position, isLongPress = true)
                             },
                         )
                     },

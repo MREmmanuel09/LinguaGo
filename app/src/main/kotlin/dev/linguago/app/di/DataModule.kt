@@ -10,6 +10,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.linguago.core.common.DefaultDispatcherProvider
 import dev.linguago.core.common.DispatcherProvider
+import dev.linguago.core.data.course.ReconcileActiveCourseUseCase
+import dev.linguago.core.data.course.ReconcileActiveCourseUseCaseImpl
 import dev.linguago.core.data.database.DatabaseMigrations
 import dev.linguago.core.data.database.LinguagoDatabase
 import dev.linguago.core.data.preferences.AndroidPreferencesStoreProvider
@@ -92,6 +94,9 @@ public abstract class DataRepositoryModule {
 
     @Binds
     public abstract fun bindsSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+
+    @Binds
+    public abstract fun bindsReconcileActiveCourseUseCase(impl: ReconcileActiveCourseUseCaseImpl): ReconcileActiveCourseUseCase
 
     @Binds
     public abstract fun bindsSubmitAnswerUseCase(impl: SubmitAnswerUseCaseImpl): SubmitAnswerUseCase

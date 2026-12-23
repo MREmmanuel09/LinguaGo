@@ -57,11 +57,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +86,8 @@ import dev.linguago.core.ui.components.ClozeDragDropBoard
 import dev.linguago.core.ui.components.DialoguePromptBubble
 import dev.linguago.core.ui.components.FeedbackSheet
 import dev.linguago.core.ui.components.FreeSpeakingPanel
+import dev.linguago.core.ui.components.GlossedText
+import dev.linguago.core.ui.components.GlossedToken
 import dev.linguago.core.ui.components.GuidedReadingScreen
 import dev.linguago.core.ui.components.GuidedReadingUiState
 import dev.linguago.core.ui.components.HeartsCounter
@@ -100,6 +104,7 @@ import dev.linguago.core.ui.components.RewardSheet
 import dev.linguago.core.ui.components.StreakPill
 import dev.linguago.core.ui.components.TaskBadgePill
 import dev.linguago.core.ui.components.TokenChip
+import dev.linguago.core.ui.components.WordGlossaryInfo
 import dev.linguago.core.ui.components.WordGlossaryText
 import dev.linguago.core.ui.components.displayText
 import dev.linguago.core.ui.feedback.FeedbackCue
@@ -234,6 +239,9 @@ fun LessonScreen(
         onGuidedPause = viewModel::pauseGuidedForGlossary,
         onGuidedAnswer = viewModel::rateGuidedQuestion,
         onGuidedClose = viewModel::closeGuidedReading,
+        onGuidedWordTap = viewModel::playGuidedWord,
+        onGlossTokens = viewModel::glossTokens,
+        onPlayWord = viewModel::playWord,
         onBeginLesson = viewModel::beginLesson,
         onOpenBrief = viewModel::openBrief,
         onExit = onExit,
@@ -320,6 +328,9 @@ private fun LessonContent(
     onOpenBrief: () -> Unit,
     onExit: () -> Unit,
     onExitRequest: () -> Unit,
+    onGuidedWordTap: (String) -> Unit = {},
+    onGlossTokens: (String) -> List<GlossedToken> = { emptyList() },
+    onPlayWord: (String, String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val feedback = LocalInteractionFeedback.current
@@ -380,6 +391,7 @@ private fun LessonContent(
                 onPauseForGlossary = onGuidedPause,
                 onQuestionAnswer = onGuidedAnswer,
                 onContinue = onGuidedClose,
+                onWordTap = onGuidedWordTap,
                 modifier = modifier,
             )
         uiState.briefVisible && uiState.brief != null ->
@@ -427,6 +439,8 @@ private fun LessonContent(
                 onOpenBrief = onOpenBrief,
                 onExit = onExit,
                 onExitRequest = onExitRequest,
+                onGlossTokens = onGlossTokens,
+                onPlayWord = onPlayWord,
                 modifier = modifier,
             )
     }
@@ -468,6 +482,8 @@ private fun ExerciseStage(
     onOpenBrief: () -> Unit,
     onExit: () -> Unit,
     onExitRequest: () -> Unit = onExit,
+    onGlossTokens: (String) -> List<GlossedToken> = { emptyList() },
+    onPlayWord: (String, String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -628,6 +644,8 @@ private fun ExerciseStage(
                         onFreeSpeakRate = onFreeSpeakRate,
                         onFreeSpeakSkip = onFreeSpeakSkip,
                         onPlayModelAnswer = onPlayModelAnswer,
+                        onGlossTokens = onGlossTokens,
+                        onPlayWord = onPlayWord,
                     )
                 }
             }
@@ -708,6 +726,8 @@ private fun Renderer(
     onFreeSpeakRate: (Int, Int) -> Unit,
     onFreeSpeakSkip: () -> Unit,
     onPlayModelAnswer: () -> Unit,
+    onGlossTokens: (String) -> List<GlossedToken> = { emptyList() },
+    onPlayWord: (String, String?) -> Unit = { _, _ -> },
 ) {
     when (exercise) {
         is Exercise.MultipleChoice ->
@@ -721,6 +741,8 @@ private fun Renderer(
                 revealCorrect = uiState.feedback?.correctAnswer != null,
                 onPickOption = onPickOption,
                 glossary = uiState.glossary,
+                glossTokens = onGlossTokens,
+                onPlayWord = onPlayWord,
             )
         is Exercise.KanaChoose ->
             OptionsStep(
@@ -733,6 +755,8 @@ private fun Renderer(
                 revealCorrect = uiState.feedback?.correctAnswer != null,
                 onPickOption = onPickOption,
                 glossary = uiState.glossary,
+                glossTokens = onGlossTokens,
+                onPlayWord = onPlayWord,
             )
         is Exercise.KanjiReading ->
             OptionsStep(
@@ -745,6 +769,8 @@ private fun Renderer(
                 revealCorrect = uiState.feedback?.correctAnswer != null,
                 onPickOption = onPickOption,
                 glossary = uiState.glossary,
+                glossTokens = onGlossTokens,
+                onPlayWord = onPlayWord,
             )
         is Exercise.ParticleFill ->
             OptionsStep(
@@ -757,6 +783,8 @@ private fun Renderer(
                 revealCorrect = uiState.feedback?.correctAnswer != null,
                 onPickOption = onPickOption,
                 glossary = uiState.glossary,
+                glossTokens = onGlossTokens,
+                onPlayWord = onPlayWord,
             )
         is Exercise.ListenChoose ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -778,6 +806,8 @@ private fun Renderer(
                     revealCorrect = uiState.feedback?.correctAnswer != null,
                     onPickOption = onPickOption,
                     glossary = uiState.glossary,
+                    glossTokens = onGlossTokens,
+                    onPlayWord = onPlayWord,
                 )
             }
         is Exercise.AudioOnlyPrompt ->
@@ -802,6 +832,8 @@ private fun Renderer(
                     revealCorrect = uiState.feedback?.correctAnswer != null,
                     onPickOption = onPickOption,
                     glossary = uiState.glossary,
+                    glossTokens = onGlossTokens,
+                    onPlayWord = onPlayWord,
                 )
             }
         is Exercise.ListenType ->
@@ -844,6 +876,8 @@ private fun Renderer(
                 answerLocked = uiState.answerLocked,
                 result = uiState.feedback?.takeIf { !it.skipped }?.isCorrect,
                 onToggleToken = onToggleToken,
+                glossTokens = onGlossTokens,
+                onPlayWord = onPlayWord,
             )
         is Exercise.OrderWords ->
             OrderWordsBoard(
@@ -857,6 +891,8 @@ private fun Renderer(
                 onPlay = onPlayAudio,
                 onPlayAtSpeed = onPlayAtSpeed,
                 onToggleToken = onToggleToken,
+                glossTokens = onGlossTokens,
+                onPlayWord = onPlayWord,
             )
         is Exercise.MatchPairs ->
             PuzzleMatchBoard(
@@ -1598,11 +1634,15 @@ private fun OptionsStep(
     onPickOption: (Int) -> Unit,
     modifier: Modifier = Modifier,
     glossary: Map<String, List<String>> = emptyMap(),
+    glossTokens: (String) -> List<GlossedToken> = { emptyList() },
+    onPlayWord: (String, String?) -> Unit = { _, _ -> },
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        WordGlossaryText(
+        GlossedPrompt(
             text = prompt,
             glossary = glossary,
+            glossTokens = glossTokens,
+            onPlayWord = onPlayWord,
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -1630,6 +1670,50 @@ private fun OptionsStep(
                         ?: listOf("Sin traducción en el glosario"),
             )
         }
+    }
+}
+
+/**
+ * Enunciado con glosario preciso por token cuando el léxico de la lección está
+ * cargado; si no hay tokens, conserva el glosario legado por palabra.
+ */
+@Composable
+private fun GlossedPrompt(
+    text: String,
+    glossary: Map<String, List<String>>,
+    glossTokens: (String) -> List<GlossedToken>,
+    onPlayWord: (String, String?) -> Unit,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = glossTokens(text)
+    if (tokens.isEmpty()) {
+        WordGlossaryText(
+            text = text,
+            glossary = glossary,
+            modifier = modifier,
+            style = style,
+            color = color,
+        )
+    } else {
+        GlossedText(
+            text = text,
+            tokens = tokens,
+            infoFor = { token ->
+                WordGlossaryInfo(
+                    term = token.text,
+                    translations = LessonGlossary.lookup(glossary, token.text).orEmpty(),
+                    pronunciationLabel = token.pronunciationLabel,
+                    pronunciationKey = token.pronunciationKey,
+                    alternatives = token.alternatives,
+                )
+            },
+            onPlayAudio = { info -> onPlayWord(info.term, info.pronunciationKey) },
+            modifier = modifier,
+            style = style,
+            color = color,
+        )
     }
 }
 
@@ -1738,6 +1822,8 @@ private fun TokenBoard(
     answerLocked: Boolean,
     result: Boolean?,
     onToggleToken: (Int) -> Unit,
+    glossTokens: (String) -> List<GlossedToken> = { emptyList() },
+    onPlayWord: (String, String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val gradedStatus =
@@ -1748,9 +1834,11 @@ private fun TokenBoard(
         }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        WordGlossaryText(
+        GlossedPrompt(
             text = header,
             glossary = uiState.glossary,
+            glossTokens = glossTokens,
+            onPlayWord = onPlayWord,
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -1796,6 +1884,8 @@ private fun OrderWordsBoard(
     onPlay: () -> Unit,
     onPlayAtSpeed: (Float) -> Unit,
     onToggleToken: (Int) -> Unit,
+    glossTokens: (String) -> List<GlossedToken> = { emptyList() },
+    onPlayWord: (String, String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val gradedStatus =
@@ -1806,9 +1896,11 @@ private fun OrderWordsBoard(
         }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         sourcePhrase?.let { guide ->
-            WordGlossaryText(
+            GlossedPrompt(
                 text = guide,
                 glossary = uiState.glossary,
+                glossTokens = glossTokens,
+                onPlayWord = onPlayWord,
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )

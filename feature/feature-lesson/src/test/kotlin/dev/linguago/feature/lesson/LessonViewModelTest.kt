@@ -7,12 +7,22 @@ import dev.linguago.core.audio.SpeechCaptureUpdate
 import dev.linguago.core.audio.SttEngine
 import dev.linguago.core.audio.TranscriptionResult
 import dev.linguago.core.audio.TtsEngine
+import dev.linguago.core.audio.WordPronunciationPlayer
+import dev.linguago.core.audio.WordPronunciationRequest
 import dev.linguago.core.common.LinguaError
 import dev.linguago.core.common.Result
+import dev.linguago.core.content.JapaneseReadingsRepository
+import dev.linguago.core.content.LexiconRepository
 import dev.linguago.core.domain.coursepack.CoursePackManifest
 import dev.linguago.core.domain.coursepack.CoursePackRepository
 import dev.linguago.core.domain.hearts.HEARTS_MAX
 import dev.linguago.core.domain.hearts.HeartsState
+import dev.linguago.core.domain.lexicon.JapaneseReadings
+import dev.linguago.core.domain.lexicon.JapaneseReadingsFile
+import dev.linguago.core.domain.lexicon.LexSense
+import dev.linguago.core.domain.lexicon.LexiconEntry
+import dev.linguago.core.domain.lexicon.LexiconIndex
+import dev.linguago.core.domain.lexicon.WordForm
 import dev.linguago.core.domain.logic.ExerciseGrader
 import dev.linguago.core.domain.logic.ReviewRating
 import dev.linguago.core.domain.model.Course
@@ -20,6 +30,7 @@ import dev.linguago.core.domain.model.CourseId
 import dev.linguago.core.domain.model.DailyActivity
 import dev.linguago.core.domain.model.Exercise
 import dev.linguago.core.domain.model.ExerciseId
+import dev.linguago.core.domain.model.GlossaryEntry
 import dev.linguago.core.domain.model.GrammarPoint
 import dev.linguago.core.domain.model.Language
 import dev.linguago.core.domain.model.Lesson
@@ -60,6 +71,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -903,6 +915,166 @@ class LessonViewModelTest {
         assertFalse(viewModel.uiState.value.answerLocked)
     }
 
+    @Test
+    fun `glossTokens usa el lexico cargado y degrada a vacio sin el`() {
+        val withoutLexicon =
+            viewModel(lesson = lessonWith(multipleChoice("e1")), hearts = FakeHearts(initial = 5), stt = FakeSttEngine())
+        assertTrue(withoutLexicon.glossTokens("hello").isEmpty())
+
+        val withLexicon =
+            viewModel(
+                lesson = lessonWith(multipleChoice("e1")),
+                hearts = FakeHearts(initial = 5),
+                stt = FakeSttEngine(),
+                lexicon = FakeLexiconRepository(helloLexicon()),
+            )
+
+        val token = withLexicon.glossTokens("hello").single()
+        assertEquals("hello", token.text)
+        assertEquals("həˈloʊ", token.pronunciationLabel)
+        assertEquals("en/hello", token.pronunciationKey)
+    }
+
+    @Test
+    fun `glossTokens propaga pronunciationKey y alternatives del token resuelto`() {
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(multipleChoice("e1")),
+                hearts = FakeHearts(initial = 5),
+                stt = FakeSttEngine(),
+                lexicon = FakeLexiconRepository(bankLexicon()),
+            )
+
+        val token = viewModel.glossTokens("bank").single()
+
+        assertEquals("en/bank-river", token.pronunciationKey)
+        assertEquals(listOf("banco"), token.alternatives)
+    }
+
+    @Test
+    fun `glossTokens memoiza el mismo texto`() {
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(multipleChoice("e1")),
+                hearts = FakeHearts(initial = 5),
+                stt = FakeSttEngine(),
+                lexicon = FakeLexiconRepository(helloLexicon()),
+            )
+
+        val first = viewModel.glossTokens("hello")
+        val second = viewModel.glossTokens("hello")
+
+        assertEquals(1, first.size)
+        assertSame(first, second)
+    }
+
+    @Test
+    fun `el glosario de la leccion desambigua el sentido del lexico`() {
+        val viewModel =
+            viewModel(
+                lesson = lessonWithGlossary(listOf(GlossaryEntry(term = "bank", translations = listOf("banco"))), multipleChoice("e1")),
+                hearts = FakeHearts(initial = 5),
+                stt = FakeSttEngine(),
+                lexicon = FakeLexiconRepository(bankLexicon()),
+            )
+
+        val token = viewModel.glossTokens("bank").single()
+
+        // Sin preferencia ganaría la primera entrada (orilla); el glosario
+        // curado de la lección selecciona el sentido de «banco».
+        assertEquals("en/bank-money", token.pronunciationKey)
+        assertEquals(listOf("orilla"), token.alternatives)
+    }
+
+    @Test
+    fun `las lecturas japonesas se cargan junto al lexico`() {
+        val readings =
+            JapaneseReadings(
+                JapaneseReadingsFile(version = 1, language = "ja", texts = emptyList()),
+            )
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(multipleChoice("e1")),
+                hearts = FakeHearts(initial = 5),
+                stt = FakeSttEngine(),
+                readings = FakeJapaneseReadingsRepository(readings),
+            )
+
+        assertSame(readings, viewModel.uiState.value.japaneseReadings)
+    }
+
+    /** Índice de juguete con dos entradas homógrafas de «bank» y claves distintas. */
+    private fun bankLexicon(): LexiconIndex =
+        LexiconIndex(
+            listOf(
+                LexiconEntry(
+                    id = "en-bank-river",
+                    language = "en",
+                    lemma = "bank",
+                    senses = listOf(LexSense(id = "en-bank-river-s1", translations = listOf("orilla"))),
+                    forms = listOf(WordForm(surface = "bank", pronunciationKey = "en/bank-river", ipa = "bæŋk")),
+                ),
+                LexiconEntry(
+                    id = "en-bank-money",
+                    language = "en",
+                    lemma = "bank",
+                    senses = listOf(LexSense(id = "en-bank-money-s1", translations = listOf("banco"))),
+                    forms = listOf(WordForm(surface = "bank", pronunciationKey = "en/bank-money")),
+                ),
+            ),
+        )
+
+    @Test
+    fun `playWord corta el tts de frase y delega en el reproductor de palabras`() {
+        val tts = FakeTtsEngine()
+        val player = FakeWordPronunciationPlayer()
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(multipleChoice("e1")),
+                hearts = FakeHearts(initial = 5),
+                stt = FakeSttEngine(),
+                tts = tts,
+                player = player,
+            )
+
+        viewModel.playWord("hello", "en/hello")
+
+        assertEquals(1, tts.stopCalls)
+        assertEquals(listOf("hello"), player.played)
+        assertEquals(listOf("en/hello"), player.playedKeys)
+    }
+
+    @Test
+    fun `playGuidedWord resuelve la clave de pronunciacion del token`() {
+        val player = FakeWordPronunciationPlayer()
+        val viewModel =
+            viewModel(
+                lesson = lessonWith(multipleChoice("e1")),
+                hearts = FakeHearts(initial = 5),
+                stt = FakeSttEngine(),
+                lexicon = FakeLexiconRepository(helloLexicon()),
+                player = player,
+            )
+
+        viewModel.playGuidedWord("hello")
+
+        assertEquals(listOf("hello"), player.played)
+        assertEquals(listOf("en/hello"), player.playedKeys)
+    }
+
+    private fun helloLexicon(): LexiconIndex =
+        LexiconIndex(
+            listOf(
+                LexiconEntry(
+                    id = "en-hello",
+                    language = "en",
+                    lemma = "hello",
+                    senses = listOf(LexSense(id = "en-hello-s1", translations = listOf("hola"))),
+                    forms = listOf(WordForm(surface = "hello", pronunciationKey = "en/hello", ipa = "həˈloʊ")),
+                ),
+            ),
+        )
+
     private fun multipleChoice(id: String): Exercise.MultipleChoice =
         Exercise.MultipleChoice(
             id = ExerciseId(id),
@@ -921,6 +1093,9 @@ class LessonViewModelTest {
         progress: FakeProgressRepository = FakeProgressRepository(),
         tts: FakeTtsEngine = FakeTtsEngine(),
         review: FakeReviewRepository = FakeReviewRepository(),
+        lexicon: LexiconRepository = FakeLexiconRepository(),
+        readings: JapaneseReadingsRepository = FakeJapaneseReadingsRepository(),
+        player: WordPronunciationPlayer = FakeWordPronunciationPlayer(),
     ): LessonViewModel =
         LessonViewModel(
             savedStateHandle =
@@ -942,6 +1117,9 @@ class LessonViewModelTest {
             progressRepository = progress,
             heartsRepository = FakeHeartsRepository(hearts),
             coursePackRepository = FakeCoursePackRepository(),
+            lexiconRepository = lexicon,
+            japaneseReadingsRepository = readings,
+            wordPronunciationPlayer = player,
         )
 
     private fun course(): Course =
@@ -954,6 +1132,11 @@ class LessonViewModelTest {
 
     private fun lessonWith(vararg exercises: Exercise): Lesson =
         Lesson(id = LessonId("ls-1"), title = "Saludos", exercises = exercises.toList())
+
+    private fun lessonWithGlossary(
+        glossary: List<GlossaryEntry>,
+        vararg exercises: Exercise,
+    ): Lesson = Lesson(id = LessonId("ls-1"), title = "Saludos", exercises = exercises.toList(), glossary = glossary)
 
     private fun speakRepeat(
         id: String,
@@ -1200,5 +1383,30 @@ class LessonViewModelTest {
             rating: ReviewRating,
             now: Instant,
         ): Result<WordProgress> = throw UnsupportedOperationException("no usado en la lección")
+    }
+
+    private class FakeLexiconRepository(
+        private val index: LexiconIndex? = null,
+    ) : LexiconRepository {
+        override suspend fun indexFor(courseId: String): LexiconIndex? = index
+    }
+
+    private class FakeJapaneseReadingsRepository(
+        private val readings: JapaneseReadings? = null,
+    ) : JapaneseReadingsRepository {
+        override suspend fun readingsFor(courseId: String): JapaneseReadings? = readings
+    }
+
+    private class FakeWordPronunciationPlayer : WordPronunciationPlayer {
+        val played = mutableListOf<String>()
+        val playedKeys = mutableListOf<String?>()
+
+        override suspend fun play(request: WordPronunciationRequest): Boolean {
+            played += request.text
+            playedKeys += request.pronunciationKey
+            return true
+        }
+
+        override fun stop() = Unit
     }
 }

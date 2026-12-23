@@ -196,22 +196,31 @@ private fun HomeHeader(
                         when {
                             uiState.courseTitle != null -> uiState.courseTitle
                             uiState.loading -> "Preparando tu ruta…"
+                            uiState.coursesLoaded && uiState.courses.isEmpty() -> "No hay contenido instalado"
+                            uiState.courses.isNotEmpty() -> "Curso no disponible"
                             else -> "Selecciona un curso en ajustes"
                         },
                     style = MaterialTheme.typography.headlineLarge,
                     color = colors.onBackground,
                     modifier = Modifier.weight(1f),
                 )
-                if (uiState.courseTitle != null && uiState.courses.isNotEmpty()) {
+                if (uiState.courses.isNotEmpty()) {
                     PillButton(text = "Cambiar", onClick = onSwitchCourse)
                 }
             }
-            if (uiState.courseTitle != null) {
-                Text(
-                    text = "Nivel ${uiState.level}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant,
-                )
+            when {
+                uiState.courseTitle != null ->
+                    Text(
+                        text = "Nivel ${uiState.level}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurfaceVariant,
+                    )
+                !uiState.loading && uiState.courses.isNotEmpty() ->
+                    Text(
+                        text = "Elige otro curso con «Cambiar».",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurfaceVariant,
+                    )
             }
         }
 

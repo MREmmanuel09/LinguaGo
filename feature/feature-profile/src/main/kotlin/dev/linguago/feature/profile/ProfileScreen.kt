@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.linguago.core.ui.components.ActionRowCard3D
 import dev.linguago.core.ui.components.LinguaCard3D
 import dev.linguago.core.ui.components.LinguaIcons
 import dev.linguago.core.ui.components.LiquidXpBar
@@ -63,11 +64,13 @@ import kotlin.math.roundToInt
 @Composable
 fun ProfileScreen(
     modifier: Modifier = Modifier,
+    onOpenGlossary: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     ProfileContent(
         uiState = uiState,
+        onOpenGlossary = onOpenGlossary,
         modifier = modifier,
     )
 }
@@ -75,6 +78,7 @@ fun ProfileScreen(
 @Composable
 private fun ProfileContent(
     uiState: ProfileUiState,
+    onOpenGlossary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -137,6 +141,12 @@ private fun ProfileContent(
                 }
             }
         }
+
+        ActionRowCard3D(
+            title = "Glosario",
+            subtitle = "Consulta el vocabulario del curso activo",
+            onClick = onOpenGlossary,
+        )
 
         CefrBreakdownCard(items = uiState.cefrProgress)
 
@@ -618,6 +628,7 @@ private fun ProfileScreenPreview() {
                     level = 4,
                     xpIntoLevel = 0.2f,
                 ),
+            onOpenGlossary = {},
         )
     }
 }

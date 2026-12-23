@@ -20,4 +20,7 @@ dependencies {
     implementation(libs.vosk.android)
 
     testImplementation(libs.junit4)
+    // JVM: el org.json del android.jar de los tests unitarios es un stub que
+    // lanza «not mocked»; el parser del manifiesto se prueba contra el real.
+    testImplementation("org.json:json:20240303")
 }

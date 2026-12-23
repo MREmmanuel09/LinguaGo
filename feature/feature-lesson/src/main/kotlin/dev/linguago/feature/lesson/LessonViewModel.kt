@@ -8,11 +8,20 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.linguago.core.audio.RecordingMode
 import dev.linguago.core.audio.SttEngine
 import dev.linguago.core.audio.TtsEngine
+import dev.linguago.core.audio.WordPronunciationPlayer
+import dev.linguago.core.audio.WordPronunciationRequest
 import dev.linguago.core.audio.isWarmingUp
 import dev.linguago.core.common.Result
+import dev.linguago.core.content.JapaneseReadingsRepository
+import dev.linguago.core.content.LexiconRepository
 import dev.linguago.core.domain.coursepack.CoursePackRepository
 import dev.linguago.core.domain.glossary.LessonGlossary
 import dev.linguago.core.domain.hearts.HEARTS_MAX
+import dev.linguago.core.domain.lexicon.GlossaryResolver
+import dev.linguago.core.domain.lexicon.GlossaryToken
+import dev.linguago.core.domain.lexicon.JapaneseReadings
+import dev.linguago.core.domain.lexicon.LessonSensePreferences
+import dev.linguago.core.domain.lexicon.LexiconIndex
 import dev.linguago.core.domain.logic.AnswerKey
 import dev.linguago.core.domain.logic.CulturalNoteMatcher
 import dev.linguago.core.domain.logic.FreeSpeakingFeedback
@@ -41,6 +50,7 @@ import dev.linguago.core.domain.usecase.ObserveHeartsUseCase
 import dev.linguago.core.domain.usecase.RecoverHeartUseCase
 import dev.linguago.core.domain.usecase.RegisterAnswerUseCase
 import dev.linguago.core.domain.usecase.StartLessonUseCase
+import dev.linguago.core.ui.components.GlossedToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -261,6 +271,10 @@ data class LessonUiState(
     val hearts: Int = HEARTS_MAX, // Glosario de apoyo (ADR-036): palabra en idioma meta → traducción de origen.
     val glossary: Map<String, List<String>> = emptyMap(), // Producción oral libre (FreeSpeakingPrompt, F2.5).
     val freeSpeaking: FreeSpeakingState = FreeSpeakingState(),
+    /** Léxico preciso del curso cargado desde assets; `null` = se usa el glosario legado. */
+    val lexiconIndex: LexiconIndex? = null,
+    /** Lecturas japonesas anotadas del curso; `null` = troceo ávido del resolver. */
+    val japaneseReadings: JapaneseReadings? = null,
     /** Token efímero: cada incremento pulsa el contador de vidas con el badge +1. */
     val heartRecoveredPulse: Int = 0, // Subestados cohesivos (ADR-074): voz, fichas, parejas y resultado.
     val speech: SpeechState = SpeechState(),
@@ -314,10 +328,13 @@ class LessonViewModel
         private val consumeHeartUseCase: ConsumeHeartUseCase,
         private val heartsRepository: HeartsRepository,
         private val ttsEngine: TtsEngine,
+        private val wordPronunciationPlayer: WordPronunciationPlayer,
         private val sttEngine: SttEngine,
         private val reviewRepository: ReviewRepository,
         private val progressRepository: ProgressRepository,
         private val coursePackRepository: CoursePackRepository,
+        private val lexiconRepository: LexiconRepository,
+        private val japaneseReadingsRepository: JapaneseReadingsRepository,
     ) : ViewModel() {
         private val courseId: String =
             checkNotNull(savedStateHandle[LESSON_COURSE_KEY])
@@ -332,6 +349,16 @@ class LessonViewModel
         private var freeSpeakingJob: Job? = null
         private var speechJob: Job? = null
         private var freeSpeakingStartedAt = 0L
+
+        /** Tokens ya resueltos por texto; se vacía si cambian índice, lecturas o lección. */
+        private val glossCache = LinkedHashMap<String, List<GlossedToken>>()
+        private var glossCacheLessonId: String? = null
+        private var glossCacheIndex: LexiconIndex? = null
+        private var glossCacheReadings: JapaneseReadings? = null
+
+        /** Preferencias de sentido del glosario, memoizadas por lección e índice. */
+        private var preferredSensesKey: Pair<String, LexiconIndex>? = null
+        private var preferredSenses: Map<String, String> = emptyMap()
 
         /** Estado mutable de la sesión: vidas, banderas y sets de calificación. */
         private val sessionState = LessonSessionState()
@@ -1242,6 +1269,14 @@ class LessonViewModel
             }
             prepareExercise(restoredIndex)
             warmUpVoices()
+            // El léxico preciso y sus lecturas japonesas llegan en segundo
+            // plano: la lección arranca ya y los enunciados pasan a GlossedText
+            // en cuanto ambos están disponibles.
+            viewModelScope.launch {
+                val index = lexiconRepository.indexFor(courseId)
+                val readings = japaneseReadingsRepository.readingsFor(courseId)
+                _uiState.update { it.copy(lexiconIndex = index, japaneseReadings = readings) }
+            }
             viewModelScope.launch {
                 combine(ttsEngine.readinessFor(language), sttEngine.readinessFor(language)) { tts, stt ->
                     tts to stt
@@ -1285,6 +1320,7 @@ class LessonViewModel
         /** Cierra la lectura guiada deteniendo la voz. */
         fun closeGuidedReading() {
             stopGuidedPlayback()
+            wordPronunciationPlayer.stop()
             _uiState.update { it.copy(guidedReadingVisible = false, guidedWordIndex = -1) }
         }
 
@@ -1342,6 +1378,30 @@ class LessonViewModel
             stopGuidedPlayback()
         }
 
+        /**
+         * Reproduce una palabra tocada en la lectura guiada: pausa la lectura
+         * en curso (misma ruta que el long-press del glosario) y pronuncia la
+         * palabra sin solapar ambas voces.
+         */
+        fun playGuidedWord(word: String) {
+            val language = targetLanguage ?: return
+            val spoken = word.trim()
+            if (spoken.isEmpty()) return
+            pauseGuidedForGlossary()
+            // La clave del token resuelto afina la cadena clip → Piper →
+            // lexicón → TTS del sistema sin cambiar el texto pronunciado.
+            val pronunciationKey = glossTokens(spoken).firstOrNull()?.pronunciationKey
+            viewModelScope.launch {
+                wordPronunciationPlayer.play(
+                    WordPronunciationRequest(
+                        language = language,
+                        text = spoken,
+                        pronunciationKey = pronunciationKey,
+                    ),
+                )
+            }
+        }
+
         private fun stopGuidedPlayback() {
             guidedJob?.cancel()
             guidedJob = null
@@ -1363,6 +1423,106 @@ class LessonViewModel
                 }
             if (extra.isEmpty()) return base
             return base + extra.filterKeys { term -> term !in base }
+        }
+
+        /**
+         * Tokens del glosario preciso para [text], listos para `GlossedText`.
+         * Devuelve vacío sin léxico cargado: la UI conserva el glosario legado.
+         * El resultado se memoiza por texto (acotado a [GLOSS_CACHE_MAX_ENTRIES])
+         * y la caché se invalida al cambiar el índice, las lecturas o la lección.
+         */
+        fun glossTokens(text: String): List<GlossedToken> {
+            val state = _uiState.value
+            val index = state.lexiconIndex ?: return emptyList()
+            val language = targetLanguage ?: return emptyList()
+            val lessonId = session?.lesson?.id?.value
+            if (glossCacheIndex !== index ||
+                glossCacheReadings !== state.japaneseReadings ||
+                glossCacheLessonId != lessonId
+            ) {
+                glossCache.clear()
+                glossCacheIndex = index
+                glossCacheReadings = state.japaneseReadings
+                glossCacheLessonId = lessonId
+            }
+            glossCache[text]?.let { cached -> return cached }
+            if (glossCache.size >= GLOSS_CACHE_MAX_ENTRIES) glossCache.clear()
+            val tokens =
+                GlossaryResolver
+                    .resolve(
+                        source = text,
+                        language = language.isoCode,
+                        index = index,
+                        preferredSenseIds = preferredSenseIdsFor(index),
+                        japaneseReadings = state.japaneseReadings,
+                    ).tokens
+                    .map { token ->
+                        GlossedToken(
+                            text = token.text,
+                            start = token.start,
+                            end = token.end,
+                            pronunciationLabel = pronunciationLabel(token, language),
+                            pronunciationKey = token.pronunciationKey,
+                            alternatives = token.alternatives.toList(),
+                        )
+                    }.toList()
+            glossCache[text] = tokens
+            return tokens
+        }
+
+        /**
+         * Etiqueta de pronunciación del token: en japonés une lectura kana y
+         * romaji cuando ambos existen y difieren (`わたし · watashi`); en el
+         * resto de idiomas conserva la prioridad IPA → lectura → romaji.
+         */
+        private fun pronunciationLabel(
+            token: GlossaryToken,
+            language: Language,
+        ): String? =
+            if (language == Language.JAPANESE) {
+                listOfNotNull(token.reading, token.romaji)
+                    .distinct()
+                    .joinToString(separator = " · ")
+                    .ifEmpty { token.ipa }
+            } else {
+                token.ipa ?: token.reading ?: token.romaji
+            }
+
+        /**
+         * Preferencias de sentido del glosario de la lección para [index],
+         * memoizadas por lección e índice para no recalcularlas en cada texto.
+         */
+        private fun preferredSenseIdsFor(index: LexiconIndex): Map<String, String> {
+            val lesson = session?.lesson ?: return emptyMap()
+            val key = lesson.id.value to index
+            if (preferredSensesKey == key) return preferredSenses
+            val preferred = LessonSensePreferences.preferredSenseIds(lesson, index)
+            preferredSensesKey = key
+            preferredSenses = preferred
+            return preferred
+        }
+
+        /**
+         * Pronuncia una palabra del glosario: corta antes la frase del TTS para
+         * que ambas voces no se solapen.
+         */
+        fun playWord(
+            text: String,
+            pronunciationKey: String?,
+        ) {
+            val language = targetLanguage ?: return
+            val spoken = text.trim()
+            if (spoken.isEmpty()) return
+            ttsEngine.stop()
+            viewModelScope.launch {
+                wordPronunciationPlayer.play(
+                    WordPronunciationRequest(
+                        language = language,
+                        text = spoken,
+                        pronunciationKey = pronunciationKey,
+                    ),
+                )
+            }
         }
 
         /**
@@ -1936,6 +2096,11 @@ class LessonViewModel
             }
         }
 
+        override fun onCleared() {
+            wordPronunciationPlayer.stop()
+            super.onCleared()
+        }
+
         companion object {
             const val LESSON_COURSE_KEY = "courseId"
             const val LESSON_ID_KEY = "lessonId"
@@ -1958,5 +2123,8 @@ class LessonViewModel
             private const val AUTO_COMPLETE_PAIR_MILLIS = 300L
             private const val GUIDED_TICK_MILLIS = 50L
             private const val MAX_REVIEW_WORDS = 12
+
+            /** Tope de la memoización de `glossTokens`: al llenarse se vacía. */
+            private const val GLOSS_CACHE_MAX_ENTRIES = 256
         }
     }

@@ -31,22 +31,26 @@ public class CourseLoader
 
         private val courseCache = mutableMapOf<String, Result<Course>>()
 
-        /** Manifests ligeros de todos los cursos empaquetados (orden estable). */
+        /**
+         * Manifests ligeros de todos los cursos empaquetados (orden estable).
+         * Un directorio sin manifest legible o con id incoherente se omite
+         * (ADR-083): una variante mal empaquetada no oculta los cursos
+         * válidos. Si no queda ninguno, devuelve [LinguaError.NotFound].
+         */
         public suspend fun listManifests(): Result<Map<String, CourseSummary>> {
             cachedManifests?.let { manifests -> return Result.success(manifests) }
             return withContext(dispatchers.io) {
                 val dirs = assets.listCourseIds()
-                if (dirs.isEmpty()) {
-                    return@withContext Result.error(LinguaError.NotFound)
-                }
                 val manifests = LinkedHashMap<String, CourseSummary>()
                 for (dir in dirs) {
-                    val text = assets.readText(manifestPath(dir)) ?: return@withContext Result.error(LinguaError.NotFound)
-                    val manifest = CourseJson.parseManifest(text)
-                    if (manifest == null || manifest.id.value != dir) {
-                        return@withContext Result.error(LinguaError.InvalidContent)
+                    val text = assets.readText(manifestPath(dir))
+                    val manifest = text?.let { raw -> CourseJson.parseManifest(raw) }
+                    if (manifest != null && manifest.id.value == dir) {
+                        manifests[dir] = manifest
                     }
-                    manifests[dir] = manifest
+                }
+                if (manifests.isEmpty()) {
+                    return@withContext Result.error(LinguaError.NotFound)
                 }
                 val snapshot = manifests.toMap()
                 cachedManifests = snapshot

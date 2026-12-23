@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "language": "ja",
+  "overrides": {
+    "exact": {
+      "明日": "あした",
+      "私": "わたし",
+      "米": "こめ"
+    },
+    "context": [
+      { "surface": "何", "next": ["です"], "reading": "なん" },
+      { "surface": "何", "next": ["年"], "reading": "なん" },
+      { "surface": "何", "reading": "なに" }
+    ]
+  },
+  "notes": [
+    "Formato: un mapa plano superficie->lectura (o {\"overrides\": {...}}) equivale al formato antiguo y se trata como 'exact'. El formato estructurado es {\"exact\": {...}, \"context\": [reglas]}; los exactos se aplican primero.",
+    "Reglas 'context': se evalúan en orden y gana la primera cuyo 'surface' coincide y cuyo 'next' contiene la superficie completa del token siguiente ya filtrado (sin espacios, símbolos ni huecos). Sin 'next' la regla es el default; si ninguna casa se conserva la lectura de SudachiDict.",
+    "何 + です -> なん: 何ですか/何でしょう se lee なんです(か). El curso tiene 15 tokens 何 seguidos de です (p. ej. 必要な書類は何ですか).",
+    "何 + 年 -> なん: 何年 = なんねん (cuántos años). El curso tiene 16 tokens en 何年も英語を勉強してきました / 何年もの間.",
+    "何 (default) -> なに: 何か (なにか), 何も (なにも), 何を (なにを) y 何 aislado. Ojo: 何も NO es なんも; el diccionario da なん por defecto y por eso se fija なに explícitamente.",
+    "明日 -> あした: revisados los 10 tokens del curso, todos significan 'mañana' (明日続けます, 明日は会議がありません, 明日、旅行します, 明日予約できますか...). No hay compuestos tipo 明日中/明日の朝 que pidan otra lectura, así que el exacto basta.",
+    "私 -> わたし: 1679 tokens, todos en primera persona informal; わたくし (registro formal) no aparece en el curso. El exacto basta.",
+    "米 -> こめ: aparece como お米 y 米 aislado con sentido 'arroz'; no hay 米国 (べいこく) en el curso. El exacto basta.",
+    "El asset es-ja-readings.json serializa en su cabecera 'overrides' solo los exactos y el default de cada superficie contextual, porque el contrato Kotlin (JapaneseReadingsFile.overrides) es un mapa superficie->lectura; las reglas contextuales viven únicamente en este archivo."
+  ]
+}

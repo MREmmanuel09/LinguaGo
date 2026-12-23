@@ -212,10 +212,11 @@ tasks.register("validateVoiceLicenses") {
 // por su `schemaVersion` (v1 o v2) y se valida contra el contrato que declara.
 tasks.register("validateContent") {
     group = "verification"
-    description = "Valida course.json y fixtures contra course-v1.json o course-v2.json según schemaVersion."
+    description = "Valida course.json/fixtures contra course-v1/v2.json y los léxicos contra lexicon-v1.json."
     val root = rootDir.absolutePath
     val schemaV1File = File(root, "docs/schemas/course-v1.json")
     val schemaV2File = File(root, "docs/schemas/course-v2.json")
+    val lexiconSchemaFile = File(root, "docs/schemas/lexicon-v1.json")
     val contentFiles: List<File> =
         fileTree(rootDir)
             .matching {
@@ -224,8 +225,19 @@ tasks.register("validateContent") {
             }
             .files
             .toList()
-    inputs.files(schemaV1File, schemaV2File)
+    // Léxico canónico (ADR-081): los archivos de lecturas ja tienen su propio
+    // contrato y los valida el pipeline de japonés, no este esquema.
+    val lexiconFiles: List<File> =
+        fileTree(rootDir)
+            .matching {
+                include("content/*/src/main/assets/lexicon/*.json")
+                exclude("content/*/src/main/assets/lexicon/*-readings.json")
+            }
+            .files
+            .toList()
+    inputs.files(schemaV1File, schemaV2File, lexiconSchemaFile)
     inputs.files(contentFiles)
+    inputs.files(lexiconFiles)
     doLast {
         // Informe didáctico por curso (ADR-042, paso 7.6): la misma métrica
         // que protege ContentRampTest, pero visible en el log. Funs locales
@@ -339,9 +351,23 @@ tasks.register("validateContent") {
                 failures.add(relative)
             }
         }
+        // Léxico canónico de glosario y pronunciación (ADR-081).
+        val lexiconSchema = factory.getSchema(lexiconSchemaFile.readText())
+        for (lexiconFile in lexiconFiles.sorted()) {
+            val relative = lexiconFile.relativeTo(File(root)).path
+            val tree = mapper.readTree(lexiconFile.readText())
+            val messages = lexiconSchema.validate(tree)
+            if (messages.isEmpty()) {
+                println("VALID (lexicon v1): $relative · ${tree.path("entries").size()} entradas")
+            } else {
+                println("INVALID (lexicon v1): $relative")
+                messages.forEach { println("  - $it") }
+                failures.add(relative)
+            }
+        }
         if (failures.isNotEmpty()) {
             throw org.gradle.api.GradleException(
-                "validateContent: ${failures.size} archivos de contenido no cumplen su schema (ADR-012/ADR-018)",
+                "validateContent: ${failures.size} archivos de contenido o léxico no cumplen su schema (ADR-012/ADR-018/ADR-081)",
             )
         }
     }

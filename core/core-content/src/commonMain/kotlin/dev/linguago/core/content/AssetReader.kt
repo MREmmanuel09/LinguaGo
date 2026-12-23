@@ -4,7 +4,10 @@ package dev.linguago.core.content
  * Acceso a los assets de cursos empaquetados (I1: offline-first — todo el
  * contenido vive empaquetado en la app). Abstraction multiplataforma sobre el
  * directorio `courses/<courseId>/` que resuelven los assets: Android sobre el
- * `AssetManager` y iOS sobre el `NSBundle` (ADR-064).
+ * `AssetManager` y iOS sobre el `NSBundle` (ADR-064). Los recursos que no
+ * dependen del curso (`packs/`, `readings/`) se leen por esta misma ruta pero
+ * viven en `app/src/main/assets`, por eso están en todos los flavors
+ * (ADR-083).
  */
 public expect class AssetReader {
     /**

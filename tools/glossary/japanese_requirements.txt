@@ -1,0 +1,18 @@
+# Dependencias de tools/glossary/japanese_spans.py (lecturas ja con Sudachi).
+#
+# Instalación aislada recomendada (nunca global):
+#   python3 -m venv /tmp/opencode/ja-venv
+#   /tmp/opencode/ja-venv/bin/pip install -r tools/glossary/japanese_requirements.txt
+#
+# Licencias: SudachiPy 0.7.0 y SudachiDict-core son Apache License 2.0
+# (declarado en los metadatos de ambos wheels). Aquí solo se fija la versión:
+# ni wheels ni modelos se commitean al repo.
+#
+# Hashes de los wheels usados al generar es-ja-readings.json en linux x86_64
+# (sudachipy cp310-abi3-manylinux_2_28_x86_64, sudachidict-core py3-none-any).
+# En otra plataforma el wheel de sudachipy cambia: instala sin
+# --require-hashes o regenera los hashes con `pip hash` tras `pip download`.
+sudachipy==0.7.0 \
+    --hash=sha256:dfc90631aa2276d2165e1995bc94b56c9f5bc27b875f43fb7d67e4a3b7346d4f
+sudachidict-core==20261015 \
+    --hash=sha256:6d7774b518e64c88a0578975d569590b3dae3b3c834f166486aa611879ee9d98

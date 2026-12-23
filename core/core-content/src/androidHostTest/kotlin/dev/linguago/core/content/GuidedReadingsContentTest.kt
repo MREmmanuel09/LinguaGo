@@ -16,7 +16,8 @@ import java.io.File
 public class GuidedReadingsContentTest {
     @Test
     public fun `las tres lecturas parsean y sus distractores son validos`() {
-        val path = File(contentRoot(), "content-es-en/src/main/assets/readings/guided_readings.json")
+        // Las lecturas guiadas son recursos globales de la app (ADR-083).
+        val path = File(contentRoot().parentFile, "app/src/main/assets/readings/guided_readings.json")
         assertTrue("Falta el asset de lecturas: ${path.path}", path.exists())
 
         val result = GuidedReadingParser.parse(path.readText())

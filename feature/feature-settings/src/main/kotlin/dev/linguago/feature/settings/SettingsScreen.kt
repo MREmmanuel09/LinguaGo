@@ -83,6 +83,12 @@ private fun SettingsContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val selectedCourseId = uiState.selectedCourseId
+    val noCoursesInstalled = uiState.coursesLoaded && uiState.courses.isEmpty()
+    val selectedCourseMissing =
+        selectedCourseId != null &&
+            uiState.coursesLoaded &&
+            uiState.courses.none { course -> course.id == selectedCourseId }
 
     var showLicenses by remember { mutableStateOf(false) }
     var showCourseSwitcher by remember { mutableStateOf(false) }
@@ -180,12 +186,20 @@ private fun SettingsContent(
         )
         ActionRowCard3D(
             title =
-                if (uiState.selectedCourseId != null) {
-                    "Cambiar de curso"
-                } else {
-                    "Elegir un curso"
+                when {
+                    noCoursesInstalled -> "Sin cursos instalados"
+                    selectedCourseMissing -> "Curso no instalado · Elegir otro"
+                    selectedCourseId != null -> "Cambiar de curso"
+                    else -> "Elegir un curso"
                 },
-            subtitle = uiState.selectedCourseId?.let(::courseTitleFor),
+            subtitle =
+                when {
+                    noCoursesInstalled -> "No hay contenido instalado en esta versión"
+                    selectedCourseMissing -> "El curso activo no viene en esta versión de la app"
+                    selectedCourseId != null -> courseTitleFor(selectedCourseId)
+                    else -> null
+                },
+            enabled = uiState.courses.isNotEmpty(),
             onClick = { showCourseSwitcher = true },
             modifier = Modifier.fillMaxWidth(),
         )
@@ -194,12 +208,13 @@ private fun SettingsContent(
         ActionRowCard3D(
             title = "Examen de nivelación",
             subtitle =
-                if (uiState.selectedCourseId != null) {
-                    "Descubre tu nivel y desbloquea lecciones (${courseTitleFor(uiState.selectedCourseId)})"
-                } else {
-                    "Elige un curso para hacer el examen"
+                when {
+                    selectedCourseMissing -> "El curso activo no está instalado"
+                    selectedCourseId != null ->
+                        "Descubre tu nivel y desbloquea lecciones (${courseTitleFor(selectedCourseId)})"
+                    else -> "Elige un curso para hacer el examen"
                 },
-            enabled = uiState.selectedCourseId != null,
+            enabled = selectedCourseId != null && !selectedCourseMissing,
             onClick = onOpenPlacement,
             modifier = Modifier.fillMaxWidth(),
         )

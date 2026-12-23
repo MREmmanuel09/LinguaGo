@@ -32,6 +32,7 @@ data class SettingsUiState(
     val soundEffectsEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val courses: List<CourseSwitchOption> = emptyList(),
+    val coursesLoaded: Boolean = false,
     val voiceCacheBytes: Long = 0,
     val clearingVoiceCache: Boolean = false,
     val voiceMessage: String? = null,
@@ -50,8 +51,12 @@ class SettingsViewModel
         private val voiceStorageManager: VoiceStorageManager,
     ) : ViewModel() {
         private val courses = MutableStateFlow<List<CourseSwitchOption>>(emptyList())
+        private val coursesLoaded = MutableStateFlow(false)
         private val voiceCache = MutableStateFlow(VoiceCacheUiState())
-        private val courseAndVoice = combine(courses, voiceCache) { available, voice -> available to voice }
+        private val courseAndVoice =
+            combine(courses, voiceCache, coursesLoaded) { available, voice, loaded ->
+                Triple(available, voice, loaded)
+            }
 
         val uiState: StateFlow<SettingsUiState> =
             combine(
@@ -60,13 +65,14 @@ class SettingsViewModel
                 settingsRepository.soundEffectsEnabled,
                 settingsRepository.hapticsEnabled,
                 courseAndVoice,
-            ) { themeMode, courseId, soundEnabled, hapticsEnabled, (available, voice) ->
+            ) { themeMode, courseId, soundEnabled, hapticsEnabled, (available, voice, loaded) ->
                 SettingsUiState(
                     themeMode = themeMode,
                     selectedCourseId = courseId,
                     soundEffectsEnabled = soundEnabled,
                     hapticsEnabled = hapticsEnabled,
                     courses = available,
+                    coursesLoaded = loaded,
                     voiceCacheBytes = voice.bytes,
                     clearingVoiceCache = voice.clearing,
                     voiceMessage = voice.message,
@@ -87,6 +93,7 @@ class SettingsViewModel
                             }
                     is Result.Error -> Unit
                 }
+                coursesLoaded.value = true
             }
             refreshVoiceCache()
         }

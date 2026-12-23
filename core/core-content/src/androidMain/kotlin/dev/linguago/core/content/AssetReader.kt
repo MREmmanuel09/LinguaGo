@@ -8,8 +8,9 @@ import java.io.IOException
 
 /**
  * Implementación Android del acceso a assets (I1): resuelve sobre el
- * `AssetManager` del contexto de aplicación. Los assets viven en los módulos
- * `content` y se empaquetan en el APK de la app.
+ * `AssetManager` del contexto de aplicación. Cada curso vive en su módulo
+ * `content` y solo se empaqueta el del flavor (ADR-083); los recursos
+ * globales (packs, lecturas guiadas) vienen de `app/src/main/assets`.
  */
 @Singleton
 public actual class AssetReader

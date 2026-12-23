@@ -1,6 +1,7 @@
 package dev.linguago.core.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +12,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -37,6 +42,12 @@ internal fun TranslationTooltip(
     anchorWidth: Int = 0,
     /** Mantiene la burbuja tras soltar y la cierra al tocar fuera (ADR-040). */
     dismissible: Boolean = false,
+    /** Etiqueta fonética opcional (p. ej. transcripción), bajo las traducciones. */
+    pronunciationLabel: String? = null,
+    /** Si no es nulo, muestra el botón de texto «Escuchar» para repetir el audio. */
+    onPlayAudio: (() -> Unit)? = null,
+    /** Traducciones alternativas, listadas con la etiqueta «También:». */
+    alternatives: List<String> = emptyList(),
 ) {
     if (!visible || translations.isEmpty()) return
     val marginPx = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -76,6 +87,35 @@ internal fun TranslationTooltip(
                     text = translation,
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.inverseOnSurface,
+                )
+            }
+            pronunciationLabel?.takeIf { label -> label.isNotBlank() }?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.inverseOnSurface,
+                )
+            }
+            alternatives.forEach { alternative ->
+                Text(
+                    text = "También: $alternative",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.inverseOnSurface,
+                )
+            }
+            onPlayAudio?.let { play ->
+                Text(
+                    text = "Escuchar",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.inverseOnSurface,
+                    modifier =
+                        Modifier
+                            .semantics {
+                                contentDescription = "Escuchar pronunciación"
+                                role = Role.Button
+                            }.clickable { play() }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                 )
             }
         }

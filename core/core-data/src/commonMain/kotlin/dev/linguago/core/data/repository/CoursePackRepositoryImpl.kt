@@ -22,7 +22,9 @@ import kotlinx.coroutines.withContext
  * Puerto de lectura de los paquetes embebidos. En Android se satisface con
  * `AssetReader::readText` de `core-content`: el índice `packs/index.json`
  * enumera los manifiestos disponibles bajo `assets/packs/`, así no hace falta
- * listar directorios de assets.
+ * listar directorios de assets. `packs/` y `readings/` son recursos globales de
+ * la app (`app/src/main/assets`), no del curso, para que todos los flavors
+ * conserven los paquetes y lecturas guiadas (ADR-083).
  */
 public fun interface CoursePackAssetSource {
     /** Texto del asset en [path], o `null` si no existe. */

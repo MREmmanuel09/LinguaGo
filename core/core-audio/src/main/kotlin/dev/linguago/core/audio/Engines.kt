@@ -27,6 +27,16 @@ interface TtsEngine {
         speed: Float = 1.0f,
     )
 
+    /**
+     * Pronuncia una sola palabra o frase corta del glosario ([request]), sin
+     * exigir que la frase completa esté en `phonemes.bin`. La implementación
+     * por defecto delega en [speak]; Piper la especializa (fonemas o lexicón
+     * directo) y el sistema la hereda tal cual. Japonés cae hoy al sistema.
+     */
+    suspend fun speakWord(request: WordPronunciationRequest) {
+        speak(request.text, request.language, request.speed)
+    }
+
     /** Corta la reproducción en curso (antes de abrir el micrófono, ADR-070). */
     fun stop() {}
 }

@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "engine": {
+    "name": "MeloTTS",
+    "repo": "https://github.com/myshell-ai/MeloTTS",
+    "commit": "209145371cff8fc3bd60d7be902ea69cbdb7965a",
+    "license": "MIT",
+    "language": "JP"
+  },
+  "model": {
+    "name": "myshell-ai/MeloTTS-Japanese",
+    "license": "MIT",
+    "huggingFaceRevision": "367f8795464b531b4e97c1515bddfc1243e60891",
+    "checkpointSha256": "96ae783e6ec0177aa810e2a645aec5d136a6f4992fdea26ee92b7b04d9688ad0",
+    "configSha256": "207def0d31bf7623e20f4a5e690f217747661bf495319c0139303122b6debcc3"
+  },
+  "python": "3.10.22",
+  "packages": {
+    "torch": "2.14.1+cpu",
+    "torchaudio": "2.11.1+cpu",
+    "numpy": "1.26.4",
+    "scipy": "1.14.1",
+    "soundfile": "0.14.0",
+    "librosa": "0.9.1",
+    "transformers": "4.27.4",
+    "tokenizers": "0.13.3",
+    "huggingface_hub": "0.36.2",
+    "mecab-python3": "1.0.9",
+    "unidic-lite": "1.0.8",
+    "fugashi": "1.3.0",
+    "num2words": "0.5.12",
+    "pykakasi": "2.2.1",
+    "unidecode": "1.3.7",
+    "cached_path": "1.8.10",
+    "pydub": "0.25.1",
+    "g2p_en": "2.1.0",
+    "gruut": "2.2.3",
+    "jieba": "0.42.1",
+    "pypinyin": "0.50.0",
+    "cn2an": "0.5.22",
+    "jamo": "0.4.1",
+    "anyascii": "0.3.2",
+    "eng_to_ipa": "0.0.2",
+    "inflect": "7.0.0",
+    "loguru": "0.7.2",
+    "nltk": "3.10.4",
+    "tqdm": "4.70.2"
+  },
+  "generation": {
+    "device": "cpu",
+    "threads": 12,
+    "speakerId": 0,
+    "seedScheme": "torch.manual_seed(int(sha256(key).hexdigest()[:8], 16)) antes de cada clip"
+  },
+  "audio": {
+    "codec": "opus",
+    "encoder": "libopus",
+    "sampleRateHz": 16000,
+    "channels": 1,
+    "bitrate": "24k",
+    "vbr": true,
+    "application": "audio",
+    "silenceThresholdDb": -40.0,
+    "silencePadMs": 30.0
+  },
+  "limits": {
+    "maxClips": 6000,
+    "maxAudioSeconds": 1200
+  },
+  "manifest": {
+    "version": 1,
+    "path": "manifest.json",
+    "clipDir": "ja"
+  }
+}

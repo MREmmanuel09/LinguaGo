@@ -13,8 +13,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Contrato del paquete modular de especialización profesional empaquetado en
- * content-es-en: se lee el JSON real y se valida contra DTOs LOCALES del test
+ * Contrato del paquete modular de especialización profesional empaquetado como
+ * recurso global de la app (`app/src/main/assets/packs`, ADR-083): se lee el
+ * JSON real y se valida contra DTOs LOCALES del test
  * (no depende de que exista aún `CoursePackManifest` en producción). El
  * mapeo es estricto: cualquier clave desconocida o faltante, tipo incorrecto
  * o campo vacío hace fallar el test (mismo contrato que
@@ -104,7 +105,8 @@ public class CoursePackContentTest {
     }
 
     private fun readPackAsset(): String {
-        val path = File(contentRoot(), "content-$CONTENT_COURSE_ID/src/main/assets/packs/$PACK_FILE")
+        // Los packs son recursos globales de la app (ADR-083), no del curso.
+        val path = File(contentRoot().parentFile, "app/src/main/assets/packs/$PACK_FILE")
         assertTrue("Falta el asset del pack: ${path.path}", path.exists())
         return path.readText()
     }
@@ -496,7 +498,6 @@ public class CoursePackContentTest {
 
     private companion object {
         private const val PACK_FILE = "pack_it_support_networking.json"
-        private const val CONTENT_COURSE_ID = "es-en"
         private const val SEARCH_DEPTH_UP = 4
         private const val MIN_GLOSSARY_ENTRIES = 15
         private const val LENGTH_MARGIN = 0.30

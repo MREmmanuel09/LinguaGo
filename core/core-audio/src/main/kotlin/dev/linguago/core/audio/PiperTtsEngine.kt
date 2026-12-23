@@ -74,13 +74,38 @@ public class PiperTtsEngine
             language: Language,
             speed: Float,
         ) {
+            speakInternal(text = text, language = language, speed = speed, wordPlayback = false)
+        }
+
+        /**
+         * Pronuncia una palabra o frase corta del glosario: si no hay fonemas
+         * precalculados para el texto, usa directamente la rama por lexicón
+         * (`generate` con el texto normalizado) en vez de exigir cobertura en
+         * `phonemes.bin`. Respeta [stop] igual que [speak].
+         */
+        override suspend fun speakWord(request: WordPronunciationRequest) {
+            speakInternal(
+                text = request.text,
+                language = request.language,
+                speed = request.speed,
+                wordPlayback = true,
+            )
+        }
+
+        private suspend fun speakInternal(
+            text: String,
+            language: Language,
+            speed: Float,
+            wordPlayback: Boolean,
+        ) {
             stopRequested = false
             if (!isReadyFor(language)) warmUp(language)
             val voice = voices[language] ?: return
+            val forceLexicon = wordPlayback && voice.phonemes.sentencesFor(text) == null
             lane(language).use { engine ->
                 withContext(Dispatchers.IO) {
                     currentCoroutineContext().ensureActive()
-                    val audio = synthesize(engine, voice, text, speed)
+                    val audio = synthesize(engine, voice, text, speed, forceLexicon)
                     currentCoroutineContext().ensureActive()
                     if (audio != null) playBlocking(audio.samples, audio.sampleRate)
                 }
@@ -101,8 +126,9 @@ public class PiperTtsEngine
             voice: PiperVoice,
             text: String,
             speed: Float,
+            forceLexicon: Boolean = false,
         ): GeneratedAudio? {
-            val sentences = voice.phonemes.sentencesFor(text)
+            val sentences = if (forceLexicon) null else voice.phonemes.sentencesFor(text)
             if (sentences != null) {
                 val config =
                     GenerationConfig(
@@ -113,8 +139,9 @@ public class PiperTtsEngine
                     .onFailure { error -> Log.w(TAG, "generateWithConfig falló para ${voice.id}", error) }
                     .getOrNull()
             }
-            // Fallback local vía lexicón (útil si apareciera texto fuera del
-            // precálculo en desarrollo); la ruta de producción usa canSpeak().
+            // Vía lexicón: fallback si no hay fonemas y, en speakWord, ruta
+            // directa cuando la palabra no tiene entry en phonemes.bin. La
+            // ruta de frases en producción usa canSpeak().
             return runCatching { engine.generate(text = VoicePhonemeData.normalizeKey(text), sid = 0, speed = speed) }
                 .onFailure { error -> Log.w(TAG, "generate por lexicón falló para ${voice.id}", error) }
                 .getOrNull()

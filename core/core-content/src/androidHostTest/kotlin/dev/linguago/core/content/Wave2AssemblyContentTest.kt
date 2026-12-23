@@ -45,7 +45,8 @@ public class Wave2AssemblyContentTest {
     }
 
     private fun read(relative: String): String {
-        val path = File(contentRoot(), relative)
+        // Packs y lecturas son recursos globales de la app (ADR-083).
+        val path = File(contentRoot().parentFile, relative)
         assertTrue("Falta el asset: ${path.path}", path.exists())
         return path.readText()
     }
@@ -65,8 +66,8 @@ public class Wave2AssemblyContentTest {
     }
 
     private companion object {
-        private const val PACK_PATH = "content-es-en/src/main/assets/packs/pack_it_support_networking.json"
-        private const val READINGS_PATH = "content-es-en/src/main/assets/readings/guided_readings.json"
+        private const val PACK_PATH = "app/src/main/assets/packs/pack_it_support_networking.json"
+        private const val READINGS_PATH = "app/src/main/assets/readings/guided_readings.json"
         private const val SEARCH_DEPTH_UP = 4
     }
 }

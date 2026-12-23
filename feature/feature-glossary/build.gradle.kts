@@ -1,0 +1,25 @@
+plugins {
+    id("linguago.android.feature")
+}
+
+android {
+    namespace = "dev.linguago.feature.glossary"
+    defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+}
+
+dependencies {
+    implementation(project(":core:core-domain"))
+    implementation(project(":core:core-common"))
+    implementation(project(":core:core-content"))
+    implementation(project(":core:core-audio"))
+    implementation(platform(libs.compose.bom))
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.espresso.core)
+    debugImplementation(libs.compose.ui.test.manifest)
+}

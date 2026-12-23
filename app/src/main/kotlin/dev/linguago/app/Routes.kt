@@ -6,6 +6,7 @@ object Routes {
     const val HOME = "home"
     const val LESSON = "lesson/{courseId}/{lessonId}"
     const val PROFILE = "profile"
+    const val GLOSSARY = "glossary"
     const val SETTINGS = "settings"
     const val SYNC = "sync"
     const val REVIEW = "review?courseId={courseId}"

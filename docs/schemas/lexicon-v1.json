@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/MREmmanuel09/LinguaGo/docs/schemas/lexicon-v1.json",
+  "title": "LinguaGo lexicon v1",
+  "description": "Contrato formal del léxico canónico de glosario y pronunciación (ADR-081). Un archivo por curso en content/*/src/main/assets/lexicon/<courseId>.json. Las entradas declaran lema, sentidos y formas cerradas: nada se infiere por heurísticas. Los campos de pronunciación son opcionales y se heredan de la forma casada.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["language", "entries"],
+  "properties": {
+    "language": { "type": "string", "pattern": "^[a-z]{2,3}$" },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/entry" }
+    }
+  },
+  "definitions": {
+    "id": {
+      "type": "string",
+      "description": "Slug estable en minúsculas; admite letras del idioma (kana, œ) pero no espacios ni barras.",
+      "pattern": "^[a-z0-9][^\\s/]*$"
+    },
+    "language": { "type": "string", "pattern": "^[a-z]{2,3}$" },
+    "nonEmpty": { "type": "string", "minLength": 1 },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "language", "lemma", "senses"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "language": { "$ref": "#/definitions/language" },
+        "lemma": { "$ref": "#/definitions/nonEmpty" },
+        "partOfSpeech": { "type": ["string", "null"] },
+        "senses": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/sense" } },
+        "forms": { "type": "array", "items": { "$ref": "#/definitions/form" } },
+        "multiWord": { "type": "boolean" }
+      }
+    },
+    "sense": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "translations"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "translations": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/nonEmpty" } },
+        "context": { "type": ["string", "null"] },
+        "register": { "type": ["string", "null"] }
+      }
+    },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surface"],
+      "properties": {
+        "surface": { "$ref": "#/definitions/nonEmpty" },
+        "pronunciationKey": {
+          "type": ["string", "null"],
+          "description": "Clave estable <idioma>/<slug de la forma>; el slug puede llevar kana o diacríticos del idioma.",
+          "pattern": "^[a-z]{2,3}/.+$"
+        },
+        "ipa": { "type": ["string", "null"] },
+        "reading": { "type": ["string", "null"] },
+        "romaji": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

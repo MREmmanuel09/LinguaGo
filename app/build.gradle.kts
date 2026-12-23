@@ -198,15 +198,23 @@ dependencies {
     implementation(project(":feature:feature-home"))
     implementation(project(":feature:feature-lesson"))
     implementation(project(":feature:feature-profile"))
+    implementation(project(":feature:feature-glossary"))
     implementation(project(":feature:feature-sync"))
     implementation(project(":feature:feature-settings"))
     implementation(project(":feature:feature-review"))
     implementation(project(":feature:feature-placement"))
 
-    implementation(project(":content:content-es-en"))
-    implementation(project(":content:content-es-pt"))
-    implementation(project(":content:content-es-fr"))
-    implementation(project(":content:content-es-ja"))
+    // Contenido por flavor (ADR-083): cada APK lleva solo el curso de su
+    // idioma y `full` (dev/CI) lleva los cuatro. Los recursos que no dependen
+    // del curso (packs/, readings/) viven en app/src/main/assets.
+    add("enImplementation", project(":content:content-es-en"))
+    add("ptImplementation", project(":content:content-es-pt"))
+    add("frImplementation", project(":content:content-es-fr"))
+    add("jaImplementation", project(":content:content-es-ja"))
+    add("fullImplementation", project(":content:content-es-en"))
+    add("fullImplementation", project(":content:content-es-pt"))
+    add("fullImplementation", project(":content:content-es-fr"))
+    add("fullImplementation", project(":content:content-es-ja"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.koin.core)
