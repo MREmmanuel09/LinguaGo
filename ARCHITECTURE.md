@@ -1,7 +1,7 @@
 # Arquitectura — LinguaGo
 
 > Documento de referencia técnica. Toda decisión debe trazarse a este documento
-> o a un ADR en `docs/DECISIONS.md`. Estado: **v0.2.0** (Fases 0–7 completas).
+> o a un ADR en `docs/DECISIONS.md`. Estado: **fases 0–12 completas** (ver `README.md`).
 
 ## 1. Estilo
 
@@ -37,7 +37,7 @@ flowchart TB
 **Regla de dependencia:** las capas externas dependen de las internas, nunca
 al revés. El dominio no conoce Compose, Room, Drive ni JNI.
 
-## 2. Módulos Gradle (23 + build-logic)
+## 2. Módulos Gradle (25 + build-logic)
 
 ```
 app/                       → Composition root: MainActivity, navegación, DI de app, OAuthCallbackActivity
@@ -56,11 +56,13 @@ feature/
   feature-onboarding/      → Selección de curso
   feature-home/            → Ruta de aprendizaje + entrada al repaso
   feature-lesson/          → Motor de lección (FSM en UI) con audio y SpeakRepeat
+  feature-placement/       → Examen de nivelación del curso
   feature-review/          → Repaso espaciado FSRS (tarjeta → 4 ratings)
   feature-profile/         → Estadísticas de progreso
   feature-settings/        → Tema, curso activo, acceso a cuenta/sync
   feature-sync/            → Respaldo y restauración manual
   feature-auth/            → Vinculación/desvinculación de cuentas (Google Drive / laboratorio)
+  feature-glossary/        → Glosario consultable del curso (búsqueda, filtros y pronunciación)
 content/
   content-es-en/           → Assets del curso ES→EN (course.json + manifest.json)
   content-es-pt/  content-es-fr/  content-es-ja/

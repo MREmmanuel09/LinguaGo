@@ -4,6 +4,8 @@
 > **Autores:** Equipo Senior de Estrategia de Producto, Diseño UX/UI y Arquitectura Android.  
 > **Fecha:** 8 de noviembre de 2026.  
 > **Invariantes protegidos:** I1 (Offline-first estricto), I2 (Sin backend propio), I3 (Sin fricción), I4 (Progreso intocable), I5 (Identidad original), I6 (Código abierto MIT / CC BY-SA 4.0), I7 (Testabilidad), I8 (Accesibilidad AA), I9 (Contenido validado).
+>
+> **Estado actual (2026-12-22):** el cuerpo conserva el snapshot del 2026-11-08 (`v2.4.0`); hoy el repo tiene 25 módulos Gradle y 4 cursos de 1.020 lecciones y 9.520 ejercicios cada uno (4.080 / 38.080 en total).
 
 ---
 

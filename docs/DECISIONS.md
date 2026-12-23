@@ -74,6 +74,25 @@
 | 062 | Respaldo cifrado portable entre plataformas | Aprobado |
 | 063 | Alcance iPad y versionado de la release KMP | Aprobado |
 | 064 | Orden de ejecución de la Fase 2 KMP (datos, contenido, sync, auth) | Aprobado |
+| 065 | Primitivas criptográficas KMP para el envelope v2 (cryptography-kotlin) | Aceptada |
+| 066 | Refinamiento visual «Editorial cálida» sobre ADR-055 | Aceptada |
+| 067 | Feedback de ejercicios tri-estado y acción única | Aceptada |
+| 068 | Pulido de interacción y bucle de hábito | Aceptada |
+| 069 | Glosario de respaldo curado para el long-press | Aceptada |
+| 070 | Captura de voz para producción oral: modos de grabación, toma larga manual y corte del TTS | Reconstruido (alta) |
+| 071 | Producción oral libre con respuesta hablada o escrita y análisis B1 tolerante | Reconstruido (alta) |
+| 072 | La salida anticipada de la lección conserva el repaso espaciado | Reconstruido (media) |
+| 073 | Índice inverso de formas españolas en el glosario de respaldo | Reconstruido (media) |
+| 074 | Cohesión del estado de lección: subestados, sesión y evaluador extraídos | Reconstruido (alta) |
+| 075 | Calidad y comparabilidad de distractores (nivelación y lectura guiada) | Reconstruido (alta) |
+| 076 | Exclusión mutua entre TTS y STT (mutex de audio) | Reconstruido (alta) |
+| 077 | Alineación palabra por palabra de la repetición oral (verde/ámbar/rojo) | Reconstruido (alta) |
+| 078 | Tokens semánticos de alto contraste y resumen de lección rediseñado | Reconstruido (alta) |
+| 079 | Lectura Guiada Sincronizada con TTS local | Reconstruido (alta) |
+| 080 | Paquetes de curso temáticos sobre assets y almacenamiento privado, sin base de datos | Reconstruido (media) |
+| 081 | Léxico canónico de glosario y pronunciación por palabra | Propuesto |
+| 082 | Japonés: segmentación y lecturas en build y audio offline por clips | Propuesto |
+| 083 | Contenido de cursos por flavor y reconciliación del curso activo | Propuesto |
 
 ---
 ## ADR-000: Convención del registro de decisiones
@@ -3168,3 +3187,871 @@ bilingüe embebido por licencia, tamaño y atribución.
   lenguas meta restantes (pt/fr/ja) devuelven vacío hasta su tanda.
 - Si un día se integra un diccionario completo con licencia, este respaldo se
   sustituye sin tocar la UI.
+
+---
+
+## ADR-070: Captura de voz para producción oral: modos de grabación, toma larga manual y corte del TTS
+
+**Estado:** Reconstruido retroactivamente · **confianza alta**
+
+**Evidencia:**
+- `core/core-audio/src/main/kotlin/dev/linguago/core/audio/SpeechCapture.kt:9`
+  — «Modo de captura (ADR-070): frase corta con corte por silencio o toma
+  larga manual.» Declara `RecordingMode.ShortPhrase` / `LongForm`.
+- `SpeechCapture.kt:118` — «Bucle de captura streaming (ADR-020/ADR-070)»:
+  chunks de ~50 ms, RMS sin asignaciones, pre-roll de 400 ms, drenado final de
+  450 ms y 250 ms de silencio antes del `finalResult`.
+- `SpeechCapture.kt:309` — «Tope de seguridad de la toma larga: 3 minutos
+  (ADR-070)» (`LONG_FORM_MAX_CAPTURE_NANOS = 180_000_000_000L`).
+- `core/core-audio/src/main/kotlin/dev/linguago/core/audio/VoskSttEngine.kt:270`
+  — «Voz del sistema con cancelación de eco y supresión de ruido (ADR-070)»
+  sobre `MediaRecorder.AudioSource.VOICE_RECOGNITION`.
+- `core/core-audio/src/main/kotlin/dev/linguago/core/audio/Engines.kt:40` —
+  «Corta la reproducción en curso (antes de abrir el micrófono, ADR-070)»:
+  `TtsEngine.stop()`.
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonViewModel.kt:486`
+  — «Toma larga: sin corte por pausas, tope de 3 minutos y parada manual
+  (ADR-070)».
+- `core/core-ui/src/main/kotlin/dev/linguago/core/ui/components/FreeSpeakingPanel.kt:547`
+  y `:573` — cronómetro `mm:ss / 03:00` y tope de 3 minutos.
+- Commit `54693d3` (2026-12-10): «feat(audio): pre-buffer de captura, corte
+  del TTS y toma larga manual». Su mensaje detalla `VOICE_RECOGNITION`,
+  `TtsEngine.stop()`, `RecordingMode`, tope de 3 minutos, parciales
+  multi-segmento y cronómetro.
+
+**Contexto (inferido del commit y del código):** la producción oral libre
+necesita tomas más largas que una frase; el endpoint de Vosk corta en pausas
+breves y truncaba el discurso; además el TTS podía estar sonando al abrir el
+micrófono. La captura también necesitaba un ataque inicial completo y un
+cierre limpio del reconocedor.
+
+**Decisión (reconstruida):**
+- Introducir `RecordingMode` con dos modos: `ShortPhrase` (corte por
+  endpoint/silencio, tope de 10 s) y `LongForm` (sin VAD por pausas, tope de
+  seguridad de 3 minutos, parada únicamente manual, parciales acumulados
+  multi-segmento y cronómetro visible).
+- Mantener el bucle de captura con chunks de ~50 ms, cálculo de RMS sin
+  asignaciones por frame, pre-roll de 400 ms y drenado final antes de cerrar
+  el reconocedor.
+- Usar `AudioRecord` con fuente `VOICE_RECOGNITION` (cancelación de eco y
+  supresión de ruido).
+- Añadir `TtsEngine.stop()` y llamarlo antes de abrir el micrófono
+  (`LessonViewModel.kt:468-469`).
+
+**Consecuencias (observables):** la toma larga existe en la UI
+(`FreeSpeakingPanel`) con cronómetro y tope; `ShortPhrase` conserva el
+comportamiento corto; el TTS se corta al grabar. El commit añade tests de
+acumulación, límite y orden del pre-búfer (`SpeechCaptureTest`) y del corte de
+TTS (`LessonViewModelTest`).
+
+**No recuperable:** fecha y autor del ADR, alternativas descartadas y si el
+número cubría todo el paquete de audio o solo la toma larga.
+
+---
+
+## ADR-071: Producción oral libre con respuesta hablada o escrita y análisis B1 tolerante
+
+**Estado:** Reconstruido retroactivamente · **confianza alta**
+
+**Evidencia:**
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonViewModel.kt:112`
+  — «Forma de responder la producción oral (ADR-071)»: `FreeSpeakingInput`
+  (`Voice`, `Written`).
+- `LessonViewModel.kt:587` — «Cambia entre responder hablando o escribiendo
+  (ADR-071)».
+- `LessonViewModel.kt:743` — «Calibración (ADR-071): ideas clave con
+  tolerancia fonética y etiquetas B1 reconocidas por patrón».
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonAnswerRules.kt:228`
+  — «Analizador de producción oral con tolerancia a Vosk (ADR-071)»
+  (`FreeSpeakingAnalyzer`).
+- `core/core-ui/src/main/kotlin/dev/linguago/core/ui/components/FreeSpeakingPanel.kt:295`
+  — «Respuesta modelo plegada por defecto (ADR-071)».
+- `FreeSpeakingPanel.kt:447` — «Selector segmentado Hablar | Escribir
+  (ADR-071)».
+- `FreeSpeakingPanel.kt:538` — «Arranques B1 sugeridos para la respuesta
+  escrita (ADR-071)».
+- Commits `f4931c3` (2026-12-10, «respuesta escrita en producción oral y
+  análisis B1 tolerante») y `703ebdc` (2026-12-10, «compacta la producción
+  oral»).
+- Corroboración en `CHANGELOG.md:105-110` (modo escrito) y `:111-115`
+  (detección B1).
+
+**Contexto (inferido):** la evaluación de producción oral dependía de Vosk y
+del micrófono; el reconocimiento imperfecto penalizaba respuestas válidas y no
+había forma de responder sin voz. La respuesta modelo y el desglose ocupaban
+demasiado espacio.
+
+**Decisión (reconstruida):**
+- Permitir responder **hablando o escribiendo** (`FreeSpeakingInput`), con
+  selector en el panel, campo multilínea, contador de palabras y conectores B1
+  insertables; el modo escrito pasa por el mismo analizador.
+- Analizar con tolerancia a Vosk: ideas clave con coincidencia aproximada
+  (Levenshtein ≤ 1 cuando la palabra esperada tiene ≥ 4 letras,
+  `LessonAnswerRules.kt:348-371`), etiquetas de gramática B1 reconocidas por
+  patrón (relativa, causa, contraste, tiempo compuesto, modal, recomendación,
+  opinión) y sugerencia de ideas clave faltantes.
+- Plegar la respuesta modelo por defecto, dejando el audio accesible en la
+  cabecera.
+- Aprobar con palabras mínimas (45 % de la respuesta modelo, entre 6 y 10),
+  al menos una idea clave y autoevaluación ≥ `MIN_SELF_ASSESSMENT`
+  (1.5 en el código actual, `LessonAnswerRules.kt:579`), sin descontar
+  corazón; el aviso es ámbar si faltan ideas y verde si se cumplen todas.
+
+**Consecuencias (observables):** la producción oral es accesible sin micrófono
+y más justa con reconocimiento imperfecto; la evaluación sigue siendo
+heurística, no un LLM (coherente con ADR-019). Hay tests instrumentados del
+panel y tests del ViewModel.
+
+**No recuperable:** umbrales históricos exactos (el mensaje de `f4931c3`
+menciona autoevaluación ≥ 2.0 mientras el código actual fija 1.5), fecha y
+alcance literal del ADR.
+
+---
+
+## ADR-072: La salida anticipada de la lección conserva el repaso espaciado
+
+**Estado:** Reconstruido retroactivamente · **confianza media**
+
+**Evidencia:**
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonViewModel.kt:1157`
+  — «Salida anticipada (ADR-072): conserva el repaso espaciado de lo ya
+  practicado si hubo aciertos, sin marcar la lección como completada ni
+  otorgar el bono de cierre.»
+- Commit `d1500d9` (2026-12-10): «feat(lesson): mini-reproductor con teclado,
+  micro-clase pareada y puente a repaso», que añadió `leaveEarly`.
+
+**Contexto (inferido):** al abandonar una lección a medias se podía perder el
+trabajo ya hecho, o bien se podía marcar la lección como completada sin serlo.
+
+**Decisión (reconstruida):** en `leaveEarly`, si `correctCount > 0`, llamar a
+`reviewRepository.collectFromLesson(course, lesson)` para programar el repaso
+espaciado de lo practicado; no completar la lección ni conceder el bono de
+cierre; ejecutar `onLeft` al terminar.
+
+**Consecuencias (observables):** lo practicado entra en repaso; la lección no
+se da por terminada ni recibe recompensa de cierre.
+
+**No recuperable:** el alcance exacto del ADR (¿solo salida anticipada o el
+«puente a repaso» completo del commit?), fecha y autor.
+
+---
+
+## ADR-073: Índice inverso de formas españolas en el glosario de respaldo
+
+**Estado:** Reconstruido retroactivamente · **confianza media**
+
+**Evidencia:**
+- `core/core-domain/src/commonMain/kotlin/dev/linguago/core/domain/glossary/FallbackGlossary.kt:34`
+  — «Conjugaciones y locuciones frecuentes español → inglés (ADR-073)»
+  (`SPANISH_FORMS`), consumidas por `spanishFormsFor`.
+- Commit `53ad075` (2026-12-10): «feat(glossary): cubre formas en español y
+  pausa el cierre de parejas». El mensaje detalla el índice inverso de
+  conjugaciones, género y locuciones, la fusión en `fromCourse` y la búsqueda
+  tolerante a tildes y terminaciones `-o/-a/-os/-as`.
+
+**Contexto (inferido):** el glosario de respaldo curado (ADR-069) solo tenía
+entradas del idioma meta; al hacer long-press sobre formas españolas
+conjugadas o locuciones no había traducción.
+
+**Decisión (reconstruida):** añadir un índice inverso acotado de formas
+españolas (conjugaciones, género y locuciones) a inglés, expuesto por
+`spanishFormsFor` y fusionado en el glosario de la lección; tolerar tildes y
+variantes de terminación en la búsqueda. Sigue siendo una lista curada, sin
+diccionario externo (ADR-040/ADR-069).
+
+**Consecuencias (observables):** más cobertura del long-press en enunciados en
+español; el coste es mantener una lista acotada y revisable.
+
+**No recuperable:** catálogo exacto pretendido, fecha y autor del ADR.
+
+---
+
+## ADR-074: Cohesión del estado de lección: subestados, sesión y evaluador extraídos
+
+**Estado:** Reconstruido retroactivamente · **confianza alta**
+
+**Evidencia:**
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonViewModel.kt:279`
+  — «Subestados cohesivos (ADR-074): voz, fichas, parejas y resultado»
+  (`SpeechState`, `TokensState`, `PairsState`, `ResultState`).
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonSessionState.kt:9`
+  — «Estado mutable de la sesión de lección (ADR-074): vidas, banderas de
+  cierre y ejercicios ya calificados, corregidos o re-encolados.»
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonAnswerEvaluator.kt:22`
+  — «Reglas de evaluación de una respuesta antes de calificarla (ADR-074)».
+- Commits `0a2b171` (extrae `LessonAnswerEvaluator`), `453df82` (extrae
+  `LessonSessionState`) y `0b1ece9` (agrupa `LessonUiState` en subestados),
+  los tres de 2026-12-10.
+- Corroboración en `CHANGELOG.md:61-65` (arquitectura de la lección).
+
+**Contexto (inferido del mensaje de `0b1ece9`):** `LessonUiState` tenía 56
+campos planos y el ViewModel mezclaba UI, reglas de evaluación y mutación de
+vidas; costaba razonar y probar cada parte.
+
+**Decisión (reconstruida):**
+- Repartir los campos en `SpeechState`, `TokensState`, `PairsState` y
+  `ResultState`, dejando en la raíz el shell, el HUD, el flujo compartido y las
+  derivadas.
+- Extraer `LessonSessionState` para vidas, banderas de cierre y sets de
+  ejercicios calificados/corregidos/re-encolados, con
+  `begin/end/consumeHeart/recoverHeart`: los corazones solo cambian por
+  acciones explícitas y la regeneración pasiva queda congelada mientras la
+  sesión está activa.
+- Extraer `LessonAnswerEvaluator` (puro, sin Android) con `AnswerAssessment`:
+  tolerancia del dictado, fonética de voz, casi-acierto y decisión de consumir
+  corazón.
+
+**Consecuencias (observables):** refactor sin cambio de comportamiento; 28
+tests del ViewModel y el gate en verde según los mensajes de commit; más
+testabilidad y responsabilidades separadas.
+
+**No recuperable:** si los tres commits pertenecen a un único ADR o a un ADR
+compuesto, y el texto original de la decisión.
+
+---
+
+## ADR-075: Calidad y comparabilidad de distractores (nivelación y lectura guiada)
+
+**Estado:** Reconstruido retroactivamente · **confianza alta**
+
+**Evidencia:**
+- `core/core-domain/src/commonMain/kotlin/dev/linguago/core/domain/placement/PlacementDistractorRules.kt:4`
+  — «Reglas de calidad de distractores del examen de nivelación (ADR-075): un
+  distractor debe ser comparable en forma a la respuesta correcta…»
+- `core/core-domain/src/commonMain/kotlin/dev/linguago/core/domain/placement/PlacementExamGenerator.kt:140`
+  y `:169` — saneo de opciones en carga y expansión solo con el pool del mismo
+  nivel CEFR (ADR-075).
+- `core/core-domain/src/commonTest/kotlin/dev/linguago/core/domain/placement/PlacementDistractorRulesTest.kt:7`
+  — «Calidad de distractores del examen de nivelación (ADR-075)».
+- `core/core-content/src/androidHostTest/kotlin/dev/linguago/core/content/GuidedReadingsContentTest.kt:14`
+  — valida que los distractores de la lectura guiada quedan «dentro de la
+  misma categoría y longitud que la respuesta correcta (ADR-075)».
+- Commit `b4d1681` (2026-12-11, «elimina la contaminación de distractores del
+  examen») y commit `b8fb52e` (2026-12-11, lecturas guiadas).
+- Corroboración en `CHANGELOG.md:40-41`.
+
+**Contexto (inferido):** el respaldo cross-level del examen de nivelación metía
+oraciones C1/C2 en preguntas A1/A2, delatando la respuesta correcta por forma;
+las preguntas de comprensión de la lectura guiada tenían el mismo riesgo.
+
+**Decisión (reconstruida):**
+- `PlacementDistractorRules.isValidDistractor`: nunca vacío ni idéntico a la
+  correcta; respuesta de 1–2 palabras → distractor de 1 a 3 palabras;
+  respuesta de 3+ palabras → palabras y caracteres dentro de ±30 %
+  (`LENGTH_MARGIN = 0.30f`); sin varias oraciones si la correcta es una sola.
+- El generador sanea las opciones al cargar y completa solo con el pool del
+  **mismo nivel CEFR**, eliminando el respaldo cross-level.
+- La lectura guiada valida sus distractores con la misma regla de categoría y
+  longitud.
+
+**Consecuencias (observables):** examen más justo; una pregunta puede
+descartarse si no queda ningún distractor válido (`sanitize` devuelve `null`).
+El mensaje de `b4d1681` afirma que el algoritmo de nivel, vidas, Room, Drive y
+glosario no cambian, y que el contenido de las lecciones tampoco.
+
+**No recuperable:** fecha y autor del ADR; si pretendía cubrir otros bancos de
+preguntas además de nivelación y lectura guiada.
+
+---
+
+## ADR-076: Exclusión mutua entre TTS y STT (mutex de audio)
+
+**Estado:** Reconstruido retroactivamente · **confianza alta**
+
+**Evidencia:**
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonSessionState.kt:16`
+  — «Actividad de audio en curso (mutex TTS/STT, ADR-076)»:
+  `AudioActivity { Idle, Playing, Recording }`.
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonViewModel.kt:436`
+  — «Exclusión mutua TTS/STT (ADR-076): antes de reproducir, detiene y limpia
+  cualquier captura de micrófono en curso para que Vosk no escuche la voz
+  sintetizada de la app.»
+- Commit `e824884` (2026-12-11): «fix(audio): mutex entre TTS y STT y micrófono
+  fuera del dictado».
+- Corroboración en `CHANGELOG.md:42-43`.
+
+**Contexto (inferido):** TTS y micrófono podían solaparse; Vosk capturaba la
+voz sintetizada y la grabación quedaba contaminada.
+
+**Decisión (reconstruida):**
+- Modelar una actividad de audio exclusiva (`Idle/Playing/Recording`).
+- Abrir el micrófono detiene el TTS y cierra el mutex; reproducir durante una
+  captura cancela y limpia la sesión de micrófono antes de hablar (también al
+  reproducir la respuesta modelo).
+- Deshabilitar reproductor y velocidades mientras se graba, recuperándolos al
+  terminar o cancelar.
+- El dictado escrito no tiene entrada por micrófono: solo «Escucha y repite» y
+  «Producción oral» lo muestran.
+
+**Consecuencias (observables):** desaparece la retroalimentación de eco; la UI
+refleja el bloqueo; hay test del mutex (`LessonViewModelTest`).
+
+**No recuperable:** fecha y autor del ADR, y si cubría otros reproductores de
+la app además de la lección.
+
+---
+
+## ADR-077: Alineación palabra por palabra de la repetición oral (verde/ámbar/rojo)
+
+**Estado:** Reconstruido retroactivamente · **confianza alta**
+
+**Evidencia:**
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonAnswerRules.kt:18`
+  — «Estado visual de una palabra objetivo frente a lo reconocido (ADR-077)»:
+  `SpeechMatchStatus { MATCHED, APPROXIMATE, MISSING }`.
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonScreen.kt:1279`
+  — «Frase objetivo coloreada palabra por palabra: verde exacta, ámbar
+  aproximada y rojo no reconocida (ADR-077).»
+- Commit `dfca669` (2026-12-11): «feat(voice): alineación palabra por palabra
+  con estado verde, ámbar y rojo».
+- Corroboración en `CHANGELOG.md:28-30`.
+
+**Contexto (inferido):** el feedback de «Escucha y repite» solo enumeraba
+palabras faltantes; el usuario no veía qué palabra concreta había acertado,
+pronunciado de forma aproximada o no reconocido.
+
+**Decisión (reconstruida):**
+- Clasificar cada palabra objetivo como `MATCHED` (exacta), `APPROXIMATE`
+  (Levenshtein ≤ 1 cuando la esperada tiene ≥ 5 letras) o `MISSING`.
+- Reutilizar el mismo emparejamiento por multiset y expansión de contracciones
+  que la evaluación, sin reescribir el algoritmo base.
+- Llevar la alineación en `AnswerAssessment` (`voiceAlignment`) y pintar la
+  frase coloreada en el panel de reintento con precisión y mínimo del 75 %.
+
+**Consecuencias (observables):** feedback accionable palabra a palabra; se
+conservan las reglas de aprobación existentes (75 %). Tests de contracciones,
+omisiones y coincidencias aproximadas.
+
+**No recuperable:** fecha, autor y alternativas de diseño.
+
+---
+
+## ADR-078: Tokens semánticos de alto contraste y resumen de lección rediseñado
+
+**Estado:** Reconstruido retroactivamente · **confianza alta**
+
+**Evidencia:**
+- `core/core-ui/src/main/kotlin/dev/linguago/core/ui/theme/LinguaTokens.kt:60`
+  — «Tokens semánticos de alto contraste (ADR-078): oro para racha/combo/XP,
+  cian para audio, menta para aciertos y coral para errores/vidas.»
+- `core/core-ui/src/main/kotlin/dev/linguago/core/ui/theme/LinguaExtendedColors.kt:63`
+  y `:65`, `:67`, `:69` — KDoc de `semanticGold`, `semanticCyan`,
+  `semanticMint` y `semanticCoral` (ADR-078).
+- Commit `8acdeea` (2026-12-11): «feat(ui): tokens semánticos de alto contraste
+  y resumen de lección rediseñado».
+- Uso real, entre otros: `StreakIndicator.kt:69`, `HeartsCounter.kt:93`,
+  `LinguaProgressBar.kt:43`, `VoiceWaveIndicator.kt:66`, `RewardSheet.kt:318-396`.
+- Corroboración en `CHANGELOG.md:24-27`.
+
+**Contexto (inferido):** el HUD y el cierre usaban colores sin una semántica
+única y hacía falta contraste AA en claro y oscuro.
+
+**Decisión (reconstruida):**
+- Añadir cuatro tokens semánticos con variante clara/oscura: oro (racha,
+  combo, XP), cian (audio y onda), menta (aciertos y progreso) y coral
+  (errores y vidas).
+- Aplicarlos en el HUD (corazones, llama, barra de progreso, onda) y en el
+  cierre de lección.
+- Rediseñar `RewardSheet` como vista única: métricas principales en tarjetas
+  (precisión, racha máxima, aciertos), errores/omisiones en coral, tarjeta
+  compacta de palabras programadas para repaso, meta diaria, pill de repaso
+  pendiente y botón principal. `ResultState` registra `maxCombo` y
+  `reviewWords`.
+
+**Consecuencias (observables):** semántica de color consistente y con
+variantes de tema; tests instrumentados del resumen y de accesibilidad
+re-ejecutados en el emulador según el mensaje de commit.
+
+**No recuperable:** fecha, autor y los valores de contraste concretos
+justificados en el ADR.
+
+---
+
+## ADR-079: Lectura Guiada Sincronizada con TTS local
+
+**Estado:** Reconstruido retroactivamente · **confianza alta**
+
+**Evidencia:**
+- `core/core-ui/src/main/kotlin/dev/linguago/core/ui/components/GuidedReadingScreen.kt:71`
+  — «Lectura Guiada Sincronizada (ADR-079): resalta la palabra que se
+  pronuncia…»
+- `feature/feature-lesson/src/main/kotlin/dev/linguago/feature/lesson/LessonViewModel.kt:284`
+  — «Lectura Guiada Sincronizada (ADR-079): disponible según el nivel.»
+- `docs/DECISIONS.md:3282` (ADR-082, en el árbol de trabajo sin commitear) la
+  cita como «ADR-079 (lectura guiada sincronizada)».
+- Commits `b8fb52e` (2026-12-11, crea el modelo, parser, tracker y pantalla) y
+  `d07c596` (2026-12-11, la ensambla en el flujo de lección).
+- Corroboración en `CHANGELOG.md:13-18`.
+
+**Contexto (inferido):** la lectura es una destreza central y debía practicarse
+offline, con apoyo de pronunciación y comprensión, sin depender de red.
+
+**Decisión (reconstruida):**
+- Modelo `GuidedReadingExercise` y parser estricto; `WordRangeTracker` con
+  rangos reales del TTS y respaldo temporal proporcional a la velocidad.
+- Pantalla que resalta la palabra activa, ofrece velocidades `1x/0.75x/0.50x`,
+  pausa el TTS al hacer long-press y abre el glosario, y muestra preguntas de
+  comprensión con el estilo de opciones de la app.
+- Disponible según el nivel: al iniciar la lección se cargan las lecturas
+  empaquetadas vía `CoursePackRepository` y se elige la más cercana al nivel
+  de la lección (mayor ≤ nivel, `LessonViewModel.kt:1299-1311`).
+- Audio con el `TextToSpeech` local (sin red) y entrada desde la micro-clase
+  («Lectura»). Glosario de paquetes activos fusionado con el del curso.
+- Contenido inicial: 3 lecturas A1/A2/B1.
+
+**Consecuencias (observables):** lectura guiada integrada en la lección;
+contenido validado por `GuidedReadingsContentTest` y
+`Wave2AssemblyContentTest` (este último según el mensaje de `d07c596`).
+
+**No recuperable:** fecha, autor y el detalle de alternativas (por qué TTS
+local y no clips, por ejemplo).
+
+---
+
+## ADR-080: Paquetes de curso temáticos sobre assets y almacenamiento privado, sin base de datos
+
+**Estado:** Reconstruido retroactivamente · **confianza media**
+
+**Evidencia:**
+- `app/src/main/kotlin/dev/linguago/app/di/CoursePackModule.kt:20` — «Wiring
+  de los paquetes temáticos (ADR-080): el adaptador de assets reutiliza el
+  `AssetReader` existente y los paquetes importados viven en
+  `filesDir/course_packs`. El curso general y su progreso no se tocan.»
+- `core/core-data/src/androidMain/kotlin/dev/linguago/core/data/repository/CoursePackFileStoreImpl.kt:7`
+  — «Almacenamiento Android de los paquetes importados: `filesDir/course_packs`
+  (ADR-080). Sin base de datos: los paquetes son archivos JSON privados.»
+- Commit `b8fb52e` (2026-12-11), brief 3: `CoursePackManifest` versionado,
+  `CoursePackRepository` sobre `assets/packs` + `filesDir`, persistencia de
+  paquetes activos y glosario fusionado en la lección.
+- Corroboración en `CHANGELOG.md:19-24`.
+
+**Contexto (inferido):** se querían paquetes temáticos de contenido sin tocar
+el curso general ni su progreso, y sin introducir una base de datos nueva.
+
+**Decisión (reconstruida):**
+- Manifiesto JSON versionado (`schemaVersion = 1`, `packId`, `courseId`,
+  `title`, `level`, `version`, `units`, `glossaryEntries`) validado de forma
+  estricta.
+- `CoursePackRepository` que descubre paquetes embebidos en `assets/packs/` e
+  importados en `filesDir/course_packs`, con persistencia de los `packId`
+  activos en preferencias y fusión de su glosario en la lección.
+- Los paquetes importados son archivos JSON privados; no hay base de datos.
+- Reutilizar el `AssetReader` existente y mantener intactos el curso general y
+  su progreso.
+
+**Consecuencias (observables):** contenido modular activable; importación con
+regla de versión (se acepta igual o superior a la instalada y se rechaza una
+anterior); tests `CoursePackContentTest` y `CoursePackRepositoryImplTest`.
+Según `b8fb52e`, quedaba pendiente solo la sección visual de paquetes en la
+selección de curso.
+
+**No recuperable:** fecha, autor y el alcance completo (licencias,
+distribución o UI de paquetes) que el ADR pudiera cubrir más allá del
+almacenamiento y el wiring.
+
+---
+
+## ADR-081: Léxico canónico de glosario y pronunciación por palabra
+
+- **Fecha:** 2026-12-22
+- **Estado:** Propuesto
+- **Se aplica en:** `core-domain` (`lexicon/`: `LexiconEntry`, `LexSense`,
+  `WordForm`, `LexiconIndex`, `GlossaryResolver`, `WordTokenizer`),
+  `core-content` (`LexiconRepository`), `core-audio`
+  (`WordPronunciationPlayer`), `core-ui` (`GlossedText`), `feature-lesson`
+  (enunciados y lectura guiada) y `tools/glossary/build_lexicon.py`.
+- **Relacionado con:** ADR-040 (glosario por lección y long-press), ADR-069
+  (glosario de respaldo curado), ADR-057 (Piper sin espeak-ng en runtime),
+  ADR-010 (voces TTS y fallback al sistema).
+
+### Contexto
+
+El glosario del long-press nació como un mapa de superficie → traducción por
+lección (ADR-040) con un respaldo curado a mano (ADR-069). Las heurísticas de
+sufijos resuelven lo regular pero fallan en lo que importa: `brothers` no llega
+a `brother`, `going` no llega a `go`, y una misma forma puede pertenecer a más
+de un lema. Las colisiones son inevitables al mezclar idiomas y homógrafos (`no`
+inglés frente a `no` español, formas inversas del respaldo) porque la clave del
+mapa no distingue entrada ni sentido. Además el respaldo solo existe para
+inglés, y el japonés no tiene lecturas: el tokenizador por runs de script parte
+las palabras kanji+kana y no puede asociar kana ni romaji a un kanji.
+
+### Decisión
+
+1. **Léxico canónico versionado por curso.** Un JSON por curso
+   (`lexicon/<courseId>.json`, con `-pilot.json` para pilotos acotados) de
+   contrato v1: `LexiconEntry` (id estable, idioma, lema, categoría, sentidos,
+   formas, marca multi-palabra), `LexSense` (id, traducciones, contexto,
+   registro) y `WordForm` (superficie, `pronunciationKey`, IPA, lectura,
+   romaji). Es dato de contenido, no código: UTF-8 sin BOM y orden
+   determinista (misma entrada → mismos bytes).
+2. **Resolver sin heurísticas.** `GlossaryResolver` solo resuelve lo declarado:
+   multi-palabra más larga, forma exacta y lema exacto para en/pt/fr/es;
+   coincidencia ávida por superficie más larga para ja. La normalización es
+   mínima (casefold, apóstrofo unificado, puntuación de borde fuera del token).
+   Lo no declarado queda `UNKNOWN`: nunca se inventa una traducción.
+3. **Sentidos y enlace por lección.** Un token puede casar con varios sentidos
+   de una o varias entradas: queda `AMBIGUOUS` con las alternativas aplanadas.
+   El contrato admite preferencias entrada → sentido (`preferredSenseIds`) para
+   que la lección desambigüe; el enlace editorial es por lección y sentido, no
+   por superficie global.
+4. **Assets offline con degradación.** `LexiconRepository` lee el asset de
+   `core-content`, lo cachea en memoria por curso y devuelve `null` si falta o
+   no decodifica: la lección continúa con el glosario legado (I1, sin
+   fricción).
+5. **Pronunciación por palabra.** `WordPronunciationPlayer` pronuncia una
+   entrada cada vez: Piper si hay voz y fonemas (o `lexicon.txt` para la
+   palabra suelta) y TTS del sistema como fallback; `pronunciationKey` queda
+   reservada para clips offline.
+6. **UI de una sola acción.** `GlossedText` resalta el token, reproduce su
+   audio y muestra el tooltip de traducciones en el mismo toque.
+7. **Semilla temporal.** El pipeline puede sembrar el léxico con
+   `FallbackGlossary` (`--seed-fallback`, solo para inglés por ahora) mientras
+   no haya léxico canónico revisado. La semilla se sustituye; no se amplía como
+   diccionario.
+
+### Alternativas consideradas
+
+- **Diccionario bilingüe externo de terceros:** rechazado por licencia
+  (ADR-040 ya lo había diferido): no hay fuente completa con licencia
+  compatible con el uso comercial y la atribución del proyecto.
+- **Heurísticas de stemming y sufijos sobre el mapa actual:** rechazadas;
+  cubren lo regular, fallan en lo irregular, generan falsos positivos y no
+  resuelven colisiones ni sentidos.
+- **Modelo generativo de traducción en runtime:** rechazado por I1: la ruta
+  crítica de aprendizaje debe funcionar offline, sin latencia de inferencia ni
+  el tamaño de un modelo añadido a la APK.
+
+### Consecuencias
+
+- Nuevo formato de contenido con validación y auditoría de cobertura
+  (`build_lexicon.py --audit`); el artefacto se genera, revisa y commitea.
+- Cobertura de apariciones medida sobre los 4 cursos completos: es-en 90,5 %
+  (97,6 % con semilla), es-pt 89,5 %, es-fr 89,6 % y es-ja 92,4 %.
+- Migración progresiva: pilotos por nivel y unidad con paridad antes de retirar
+  el glosario legado; la compatibilidad se mantiene hasta entonces.
+- La pronunciación por palabra queda unificada en una sola abstracción de
+  audio, reutilizable por la lectura guiada.
+
+### Riesgos
+
+- **Curación masiva:** el léxico es grande y cada sentido necesita revisión; la
+  auditoría da señal, no juicio editorial.
+- **Ambigüedad:** homónimos y sentidos sin contexto siguen dependiendo de una
+  preferencia por lección; una preferencia mal fijada cambia la traducción.
+- **Tamaño de APK:** el JSON completo por curso crece con las formas; se mitiga
+  con pilotos, poda de superficies de aparición única y compresión de assets.
+
+---
+
+## ADR-082: Japonés: segmentación y lecturas en build y audio offline por clips
+
+- **Fecha:** 2026-12-22
+- **Estado:** Propuesto
+- **Se aplica en:** pipeline de léxico (`tools/glossary/build_lexicon.py`),
+  `core-domain` (`lexicon/`), `core-audio` (`WordPronunciationPlayer`) y los
+  assets de `content/content-es-ja`.
+- **Relacionado con:** ADR-081 (léxico canónico), ADR-057 (Piper y fonemas
+  precalculados), ADR-010 (voces TTS y fallback al sistema), ADR-079 (lectura
+  guiada sincronizada).
+
+### Contexto
+
+El japonés no separa palabras con espacios: hoy la auditoría y el resolver
+parten por runs de script, así que una palabra kanji+kana (okurigana) se rompe
+en fragmentos y `山`/`やま` no comparten entrada. Tampoco hay lecturas
+(kana/romaji) asociadas a las formas, y el audio japonés offline no existe:
+`WordPronunciationPlayer` siempre cae al TTS del sistema. Un spike evaluó
+segmentadores, lecturas y voces.
+
+### Decisión
+
+1. **SudachiPy en build, nunca en la APK.** Se usa SudachiPy 0.7.0 con
+   SudachiDict-core (Apache-2.0) al generar el léxico para segmentar el texto
+   japonés y obtener lecturas; el resultado se congela en el JSON canónico. La
+   APK no lleva segmentador ni diccionario japonés.
+2. **Offsets UTF-16.** Los `start`/`end` del léxico y de los tokens son índices
+   de `String` de Kotlin (unidades UTF-16), no code points: el pipeline
+   convierte los offsets que devuelve Python y la UI no recalcula nada.
+3. **Overrides curados validados contra `KanjiReading`.** La lectura del
+   diccionario no siempre es pedagógica (`私` → わたくし frente a わたし,
+   `明日` → あす frente a あした). Un mapa de overrides por forma las corrige y
+   se valida contra los ejercicios `KanjiReading` del curso: la lectura que
+   enseña la lección debe coincidir con la del léxico.
+4. **Audio offline por clips Opus.** Las pronunciaciones japonesas se
+   pregeneran con MeloTTS-JA (MIT) como clips Opus por forma, con un manifiesto
+   de hashes (SHA-256) por clip que `WordPronunciationPlayer` verifica antes de
+   reproducir. `pronunciationKey` selecciona el clip; no se empaqueta ningún
+   modelo TTS japonés.
+5. **Tamaño acotado.** Los clips se limitan a las formas del léxico: la
+   estimación del spike es 8-15 MiB por flavor de idioma, frente a cientos de
+   MiB de un modelo TTS dentro de la APK.
+6. **Fallback al sistema.** Si falta el clip, el hash no coincide o el formato
+   no se soporta, se usa el TTS del sistema: el japonés nunca deja de
+   pronunciar.
+
+### Alternativas consideradas
+
+- **Supertonic para las voces ja:** descartado por licencia (OpenRAIL-M), que
+  no encaja con el uso y la distribución del proyecto.
+- **Voces «anime»:** descartadas por licencia dudosa y por un registro que no
+  corresponde al tono del producto.
+- **Modelo TTS ja dentro de la APK:** descartado por tamaño, latencia en
+  dispositivos modestos y mantenimiento; los clips pregenerados dan el mismo
+  resultado offline sin el modelo.
+- **Segmentación por runs de script (statu quo):** insuficiente: rompe
+  okurigana y no produce lecturas.
+
+### Consecuencias
+
+- El léxico japonés gana formas segmentadas, lecturas y romaji; la auditoría
+  puede medir cobertura por palabra real y no por fragmento de script.
+- El build de contenido gana una dependencia Python (SudachiPy y su
+  diccionario) que no afecta a Gradle ni a la APK.
+- Los clips y su manifiesto son assets del flavor ja: hay que versionarlos,
+  regenerarlos con el pipeline y validar sus hashes en CI.
+- El TTS del sistema sigue siendo la red de seguridad; su calidad varía por
+  dispositivo.
+
+### Riesgos
+
+- **Lecturas no pedagógicas:** el diccionario elige la lectura formal o rara;
+  se mitiga con overrides y la validación contra `KanjiReading`, pero la lista
+  de excepciones necesita revisión nativa continua.
+- **Ambigüedad de segmentación:** nombres propios y compuestos pueden partirse
+  distinto según el contexto; el léxico congela una sola segmentación.
+- **Tamaño y deriva de los clips:** más formas implican más MiB; el manifiesto
+  de hashes evita clips obsoletos, no su crecimiento.
+- **Calidad de la voz:** MeloTTS-JA es una voz sintética; exige escucha y
+  aprobación antes de publicar.
+
+---
+
+## ADR-083: Contenido de cursos por flavor y reconciliación del curso activo
+
+- **Fecha:** 2026-12-22
+- **Estado:** Propuesto
+- **Se aplica en:** `app/build.gradle.kts` (dependencias de contenido por
+  flavor), `core-content` (`CourseLoader`, `AssetReader`), `core-domain` /
+  `core-data` (reconciliación del curso activo), `app` (`MainActivity` y DI de
+  contenido), `feature-onboarding`, `feature-home`, `feature-settings` y los
+  tests de variantes.
+- **Relacionado con:** ADR-017 (flavors por idioma), ADR-001 (modularización),
+  ADR-009 / ADR-012 / ADR-018 (formato y validación del contenido), ADR-006
+  (modelos fuera del repositorio).
+- **Modifica:** la consecuencia de ADR-017 que promete el texto del segundo
+  curso al 100 % al cambiar de curso (ADR-017, líneas 597-599).
+
+### Contexto
+
+Hoy los flavors `en`, `pt`, `fr`, `ja` y `full` reparten únicamente los modelos
+de voz (`app/build.gradle.kts:13-40`; flavors en `:140-145`), mientras que los
+cuatro módulos `content-*` son dependencias `implementation` globales
+(`app/build.gradle.kts:207-210`) declaradas en `settings.gradle.kts:65-68`.
+Cada APK lleva, por tanto, los cuatro cursos completos, sus léxicos y las
+lecturas japonesas.
+
+El descubrimiento no pasa por una clase `CourseCatalog` (no existe): el
+catálogo es `AssetReader.listCourseIds()`, que lista y ordena los directorios
+de `assets/courses` (`core/core-content/src/androidMain/kotlin/dev/linguago/core/content/AssetReader.kt:20-29`),
+más `CourseLoader.listManifests()`, que lee cada `manifest.json` y lo cachea
+(`.../CourseLoader.kt:35-55`), expuesto por `GetAvailableCoursesUseCaseImpl`
+(`.../core-content/.../CourseRepository.kt:44-51`). Lo consumen onboarding
+(`OnboardingViewModel.kt:65-83`), Home (`HomeViewModel.kt:155-169`) y Ajustes
+(`SettingsViewModel.kt:76-92`). La carga del curso lee
+`courses/<id>/course.json` y valida estructura
+(`CourseLoader.kt:69-87`); si el asset falta, `readText` devuelve `null`
+(`AssetReader.kt:31-36`) y la carga termina en `LinguaError.NotFound`.
+
+Si el curso seleccionado no está empaquetado, el comportamiento actual no
+crashea pero deja callejones sin salida:
+
+- `MainActivity` enruta a Home siempre que `selectedCourseId != null`
+  (`app/src/main/kotlin/dev/linguago/app/MainActivity.kt:114-116`).
+- Home deja el curso a `null` (`HomeViewModel.kt:141-149, 234-242`) y la
+  cabecera muestra «Selecciona un curso en ajustes» sin el botón «Cambiar»,
+  porque solo aparece si hay `courseTitle` (`HomeScreen.kt:194-207`).
+- Onboarding con cero cursos no muestra mensaje: solo deja de cargar
+  (`OnboardingViewModel.kt:65-83`, `OnboardingScreen.kt:136-143`).
+- Ajustes sí permite recuperarse: la fila abre el selector aunque no haya
+  curso cargado y el selector lista los disponibles
+  (`SettingsScreen.kt:183-189, 226-234`; `SettingsViewModel.kt:76-92`).
+- Glosario muestra `NO_COURSE` (`GlossaryViewModel.kt:131-160`); Nivelación
+  muestra error visible (`PlacementViewModel.kt:65-66`); Lección queda
+  `invalid` (`LessonViewModel.kt:383`); Repaso ignora el error del curso
+  (`ReviewViewModel.kt:117-135`); Perfil deja el curso a `null`
+  (`ProfileViewModel.kt:122-137`).
+
+Además, `packs/` y `readings/` no son recursos por curso: se leen por rutas
+globales (`CoursePackRepositoryImpl.kt:93, 113, 166`) y las lecturas guiadas se
+ofrecen a cualquier curso por nivel CEFR (`LessonViewModel.kt:1299-1310`). Hoy
+solo `content-es-en` los contiene.
+
+Tamaños medidos en este checkout:
+
+- `du -sh content/*/src/main/assets`: 16M (`es-en`), 16M (`es-pt`), 16M
+  (`es-fr`), 27M (`es-ja`); ~75 MiB sin comprimir.
+- APK debug presentes en `app/build/outputs/apk/{en,ja}/debug` (medidos sobre
+  las entradas comprimidas del ZIP): el contenido pesa **7.62 MiB
+  comprimidos** (≈5.33 de `course.json` + ≈2.30 de léxico/lecturas). Un solo
+  curso `es-en` ocupa **1.58 MiB**, así que recortar los otros tres ahorra
+  **6.04 MiB** sobre un APK arm64 de **37.79 MiB** (16.0 %); 7.5 % sobre el
+  universal de 80.81 MiB. Esos APK no llevan modelos de voz (en `models/`
+  solo hay `manifest.json` y `voices.lock.json`). Con las voces empaquetadas,
+  y tomando la estimación de ADR-017 de 100–170 MB por flavor, el ahorro
+  relativo baja a ~3.5–6 %.
+
+### Decisión
+
+1. **Reparto del contenido por flavor.** Sustituir las cuatro dependencias
+   globales de `app/build.gradle.kts:207-210` por configuraciones por flavor:
+   `en` → `content-es-en`; `pt` → `content-es-pt`; `fr` → `content-es-fr`;
+   `ja` → `content-es-ja`; `full` → los cuatro. Se mantiene `implementation`
+   (los módulos solo aportan assets y R vacía; `runtimeOnly` sería admisible,
+   pero se prefiere el patrón existente). `settings.gradle.kts` no cambia:
+   los cuatro módulos siguen existiendo para `full`, para
+   `validateContent` y para los tests de contenido. `:core:qa` conserva
+   `content-es-en` (`core/qa/build.gradle.kts:58`) porque su flavor es `en`;
+   `:baselineprofile` y `BenchmarkSeedActivity` también asumen `en`
+   (`BenchmarkSeedActivity.kt:62`).
+2. **Reconciliación del curso activo al arranque.** Nuevo
+   `ReconcileActiveCourseUseCase` (contrato en `core-domain`, implementación
+   en `core-data` o `app`) que cruza `SettingsRepository.selectedCourseId`
+   con `GetAvailableCoursesUseCase` antes de componer el `NavHost`:
+   - Si el id seleccionado está disponible, no hace nada.
+   - Si no está y hay cursos disponibles, persiste el primero (orden estable
+     de `AssetReader`, alfabético) y continúa. Aviso no bloqueante (I3).
+   - Si no hay ninguno, limpia la selección y expone un estado explícito de
+     «sin contenido instalado» (no un onboarding vacío).
+3. **Estados vacíos y de error visibles.** Onboarding muestra el caso sin
+   cursos (`OnboardingScreen.kt:136-143`); Home ofrece recuperación aunque no
+   haya curso cargado (`HomeScreen.kt:194-207`); Ajustes distingue el id
+   seleccionado no instalado. Se mantiene el resto de degradaciones actuales
+   (léxico ausente → glosario legado; lecturas japonesas ausentes → ruta
+   ávida; curso ausente en lección → `invalid`).
+4. **Recursos globales fuera del flavor.** Mover
+   `content/content-es-en/src/main/assets/{packs,readings}` a
+   `app/src/main/assets/` (o a un módulo de contenido compartido) para que
+   `pt/fr/ja` no pierdan los paquetes embebidos ni las lecturas guiadas.
+   Actualizar los tests que leen esas rutas
+   (`CoursePackContentTest.kt:107`, `GuidedReadingsContentTest.kt:19`).
+5. **Tolerancia al catálogo parcial.** `CourseLoader.listManifests()`
+   devuelve hoy `NotFound` para toda la lista si un directorio listado no
+   tiene manifest legible (`CourseLoader.kt:44`). Se recomienda aislar el
+   error por curso (omitir el inválido y seguir) para que una variante mal
+   empaquetada no oculte los cursos válidos; el detalle se registra y
+   `validateContent` sigue siendo el gate de contenido.
+6. **Verificación de variantes.** Tarea Gradle de verificación (inspección de
+   assets fusionados por flavor, sin dispositivo) o test instrumentado que
+   afirme `listCourseIds()` == conjunto esperado y que cada manifest tenga el
+   id de su directorio. Se ejecuta para los cinco flavors.
+
+### Alternativas consideradas
+
+- **B. Mantener todos los cursos (statu quo):** cero riesgo y conserva el
+  cambio rápido de curso, pero cada APK lleva ~6 MiB comprimidos inútiles
+  (16 % del arm64 debug sin voces; ~3.5–6 % con voces). Es la opción de
+  repliegue si el producto decide que el cambio de curso multi-APK no es
+  aceptable.
+- **C1. Play Asset Delivery:** vetada por la distribución de ADR-017
+  (GitHub Releases / F-Droid), por exigir Play Core y por la entrega
+  on-demand, que rompe el arranque offline (I1). Solo tendría sentido el
+  install-time, que no reduce el tamaño instalado.
+- **C2. Repartir cursos como paquetes temáticos importables
+  (`CoursePackRepository`):** hoy los paquetes aportan glosario y lecturas,
+  no un curso completo; exigiría un canal de distribución, UI de importación
+  y rompería «todo el contenido ya viene instalado»
+  (`OnboardingScreen.kt:127-128`). Se difiere.
+- **C3. Descarga del curso en el primer uso:** reduce el APK pero rompe I1
+  (offline-first sin fricción) y duplicaría el mecanismo de sync.
+- **C4. Recomprimir o deduplicar assets:** el JSON ya se empaqueta deflactado
+  (~1.3 MiB por curso de 14 MiB); no hay duplicación entre idiomas. Sin
+  ganancia.
+
+### Consecuencias
+
+- El APK por idioma deja de ser multi-curso: onboarding muestra un curso y el
+  cambio rápido queda limitado a los instalados. En `full` no cambia nada.
+- Los flavors comparten `applicationId` (no hay `applicationIdSuffix`), así
+  que instalar otro flavor actualiza la app y conserva DataStore/Room: la
+  reconciliación del punto 2 es obligatoria, no un extra.
+- El progreso de un curso no instalado permanece en Room (I4) y puede volver
+  por respaldo/sync al reinstalar el flavor correspondiente.
+- El ahorro de tamaño es real pero modesto frente a las voces; su valor
+  principal es en builds sin modelos (F-Droid) y en el APK arm64.
+- Se conservan los recursos globales (packs, lecturas) al moverlos.
+- Los tests de contenido de `core-content` leen del repositorio, no del APK
+  (`contentRoot()` en `PackagedContentTest.kt:1502` y compañía), así que no
+  cubren el cableado de variantes; de ahí el punto 6.
+
+### Riesgos
+
+- **Curso activo obsoleto (el mayor):** tras actualizar desde 3.10.0 o instalar
+  otro flavor, `selected_course_id` puede apuntar a un curso ausente. Sin
+  reconciliación, Home queda sin camino y sin botón de cambio visible
+  (`HomeScreen.kt:205`). Mitigación: punto 2 + test de arranque con selección
+  sembrada.
+- **Variante sin ningún curso:** onboarding vacío e inerte. Mitigación:
+  estado explícito + verificación de assets por flavor.
+- **Error silencioso de Gradle:** una dependencia mal escrita deja el flavor
+  sin curso y solo se nota en runtime. Mitigación: tarea de verificación en CI.
+- **Regresión de producto:** se pierde el cambio de curso entre idiomas y los
+  paquetes/lecturas en flavors no `en`. Mitigación: mover recursos globales,
+  documentar en README y en ADR-017 (cruce), y aceptar el cambio como
+  intencional.
+- **Beneficio pequeño con voces:** si los modelos dominan el APK, el ahorro
+  es marginal. Mitigación: medir antes/después por flavor y no bloquear el
+  release por ±5 MB (criterio de ADR-017).
+- **Catálogo todo-o-nada:** un manifest corrupto oculta todos los cursos
+  (`CourseLoader.kt:44`). Mitigación: punto 5.
+- **CI incompleto:** hoy solo se ensamblan `full` y `enRelease`
+  (`.github/workflows/ci.yml:49, 52`). Mitigación: la verificación del punto 6
+  cubre los cinco flavors sin ensamblarlos todos.
+
+### Plan de implementación
+
+1. `app/build.gradle.kts`: reemplazar 207-210 por `enImplementation`,
+   `ptImplementation`, `frImplementation`, `jaImplementation` y
+   `fullImplementation` (cuatro en `full`). Sin cambios en `settings.gradle.kts`.
+2. `content/content-es-en`: mover `assets/packs` y `assets/readings` a
+   `app/src/main/assets`; ajustar `CoursePackContentTest.kt:107` y
+   `GuidedReadingsContentTest.kt:19`.
+3. `core/core-domain`: contrato `ReconcileActiveCourseUseCase`; impl en
+   `core/core-data` (usa `SettingsRepository` y `GetAvailableCoursesUseCase`)
+   con tests unitarios de los tres casos (válido, obsoleto, sin cursos).
+4. `app/src/main/kotlin/dev/linguago/app/MainActivity.kt` (114-116): calcular
+   el destino inicial tras la reconciliación (nuevo `StartupViewModel` o
+   ampliar `AppShellViewModel`); binding en `app/.../di/` si hace falta.
+5. `feature-onboarding` (estado vacío), `feature-home` (recuperación visible),
+   `feature-settings` (selección no instalada).
+6. `core/core-content/.../CourseLoader.kt`: aislar errores por curso.
+7. Tests: unitarios de reconciliación; host tests de `CourseLoader` con
+   `AssetReader` falso (curso ausente, manifest corrupto, catálogo parcial);
+   tarea `verifyFlavorContent` (o test instrumentado por flavor) que afirme
+   los ids por variante. Gate existente: `ktlintCheck detekt validateContent
+   test allTests`; `assembleFullDebug`/`assembleFullRelease` sin cambios de
+   tamaño.
+
+### Criterios de aceptación
+
+- El APK `en` contiene `courses/es-en` y `lexicon/es-en.json` y nada de
+  `es-pt`/`es-fr`/`es-ja`; análogo en `pt`, `fr` y `ja` (este último conserva
+  `es-ja-readings.json`); `full` contiene los cuatro.
+- Los assets de contenido del APK arm64 `en` bajan de 7.62 MiB a ≤ 1.7 MiB
+  (ahorro ≥ 6 MiB).
+- Instalación limpia por flavor: onboarding lista exactamente 1 curso
+  (`full`: 4).
+- Actualización con `selected_course_id` obsoleto (p. ej. `es-ja` sobre el
+  APK `en`): sin crash, curso activo reconciliado y persistido, y el
+  progreso del curso anterior intacto en Room.
+- Variante sin cursos: mensaje visible, sin carga infinita ni crash.
+- Packs y lecturas guiadas siguen disponibles en los cuatro flavors de
+  idioma.
+- `ktlintCheck detekt validateContent test allTests` en verde; sin nuevas
+  dependencias `feature→feature` ni `core→feature`.
+
+### Invariantes protegidos
+
+I1 (contenido local, sin red), I3 (degradación limpia y recuperable), I4 (el
+progreso de cursos no instalados no se borra), I7 (reconciliación testeable en
+JVM) e I9 (`validateContent` sigue validando todos los cursos del repositorio).

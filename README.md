@@ -25,11 +25,15 @@ Clean Architecture, con módulos Gradle por feature, motor de lecciones basado e
 máquina de estados, racha diaria progresiva, **repaso espaciado FSRS** y modelos
 de voz ligeros integrados localmente (TTS Piper + STT Vosk).
 
-El curso insignia **ES→EN** cubre A1–C2 (111 lecciones y 1.069 ejercicios).
-**ES→PT**, **ES→FR** y **ES→JA** tienen 102 lecciones y 1.006 ejercicios cada
-uno: A1 10, A2 8, B1 20, B2 completo 22, C1 24 y C2 18. Todos usan schema v2, glosario y
+El curso insignia **ES→EN** cubre A1–C2 (1.020 lecciones y 9.520 ejercicios).
+**ES→PT**, **ES→FR** y **ES→JA** tienen 1.020 lecciones y 9.520 ejercicios cada
+uno: 170 por nivel (A1, A2, B1, B2, C1 y C2). Todos usan schema v2, glosario y
 feedback. La revisión lingüística nativa de B1–C2 sigue pendiente. En total,
-el proyecto empaqueta **417 lecciones y 4.087 ejercicios**.
+el proyecto empaqueta **4.080 lecciones y 38.080 ejercicios**.
+
+Los 4 léxicos de curso (`content/*/src/main/assets/lexicon/`) son la fuente
+canónica del glosario: `validateContent` los valida y el glosario se consulta
+desde Perfil.
 
 ```mermaid
 flowchart LR
@@ -55,7 +59,7 @@ flowchart LR
 | Documento | Contenido |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Mapa técnico: capas, módulos, patrones, stack, datos, sync, testing |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | ADRs 000–062 con índice y registro de pendientes |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | 72 ADRs con índice y registro de pendientes |
 | [docs/KMP_MIGRATION_PLAN.md](docs/KMP_MIGRATION_PLAN.md) | Plan de migración a Kotlin Multiplatform (Android + iOS): fases, riesgos y criterios de aceptación |
 | [docs/CONTENT_FORMAT.md](docs/CONTENT_FORMAT.md) | Contrato del contenido v2: lecciones, ejercicios, micro-clase y glosario |
 | [CONTENT_FORMAT.md](CONTENT_FORMAT.md) | Guía histórica del contrato v1 |
@@ -123,7 +127,7 @@ flowchart LR
 | `content/*` | Assets del contenido pedagógico |
 
 Las decisiones de arquitectura están registradas en
-[docs/DECISIONS.md](docs/DECISIONS.md) (ADRs 000–036).
+[docs/DECISIONS.md](docs/DECISIONS.md) (72 ADRs indexados).
 
 ## Compilar y ejecutar
 
@@ -159,6 +163,11 @@ python tools/tts/prepare_voices.py --download
 
 Sin modelos empaquetados, la app degrada al TTS/STT del sistema (I3). Las voces
 TTS distribuidas usan fonemas precalculados y no incluyen espeak-ng en runtime.
+
+**Clips japoneses (ES→JA):** se generan en build con MeloTTS (MIT) y se publican
+como Opus con su manifiesto verificado por SHA-256; la calidad de voz está
+pendiente de escucha humana (`tools/tts/qa_ja_clips.py` genera
+`docs/qa/ja-clips-listen.md`).
 
 ## Sincronización con Google Drive (opcional)
 

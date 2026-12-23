@@ -8,7 +8,7 @@
 ## Qué es este repositorio
 
 App Android nativa **offline-first** de aprendizaje de idiomas (ES→EN/PT/FR/JA)
-con 23 módulos Gradle, Clean Architecture, TTS/STT on-device, repaso espaciado
+con 25 módulos Gradle, Clean Architecture, TTS/STT on-device, repaso espaciado
 **FSRS** y respaldo opcional **cifrado** a Google Drive. Código MIT, contenido
 CC BY-SA 4.0. Invariantes I1–I9 en el README: **no se rompen**.
 

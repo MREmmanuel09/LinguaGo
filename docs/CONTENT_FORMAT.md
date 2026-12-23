@@ -8,6 +8,10 @@
 > arranque completan también C1 (84 lecciones cada uno). En 2.3.0 `es-en`
 > estrena C2 y en 2.4.0 los tres cursos de arranque completan C2 (102
 > lecciones cada uno).
+>
+> **Estado actual (2026-12-22):** los 4 cursos tienen 1.020 lecciones y 9.520
+> ejercicios cada uno (170 por nivel, A1–C2; 4.080 lecciones y 38.080
+> ejercicios en total); `validateContent` los valida contra `course-v2.json`.
 
 ## Reglas de oro de v2
 
@@ -140,6 +144,67 @@ vocabulario revisable (pares de `MatchPairs`, kana/kanji e idiomas).
 
 Regla editorial: usar el vocabulario clave de la lección y no repetir al
 detalle palabras funcionales sin valor pedagógico.
+
+### Léxico canónico (`assets/lexicon/`)
+
+El glosario runtime ya no se deriva de heurísticas: cada curso tiene un léxico
+canónico en `content/content-<id>/src/main/assets/lexicon/<courseId>.json`,
+validado contra [`docs/schemas/lexicon-v1.json`](schemas/lexicon-v1.json) por
+`validateContent` (ADR-081). Es un dato generado, no se edita a mano.
+
+```json
+{
+  "language": "en",
+  "entries": [
+    {
+      "id": "en-book-n",
+      "language": "en",
+      "lemma": "book",
+      "partOfSpeech": "noun",
+      "senses": [
+        { "id": "en-book-n-s1", "translations": ["libro"], "context": null, "register": null },
+        { "id": "en-book-n-s2", "translations": ["reservar"], "context": "verb", "register": null }
+      ],
+      "forms": [
+        { "surface": "books", "pronunciationKey": "en/books", "ipa": null, "reading": null, "romaji": null }
+      ],
+      "multiWord": false
+    }
+  ]
+}
+```
+
+| Campo | Obligatorio | Regla |
+|---|---|---|
+| `language` (raíz y entrada) | Sí | Código ISO-639 del idioma del léxico. |
+| `entries[].id` / `senses[].id` | Sí | Slug estable y único; nunca se renombra al regenerar. |
+| `lemma` | Sí | Lema canónico no vacío. |
+| `senses[].translations` | Sí | ≥ 1 traducción; nunca se inventan para subir cobertura. |
+| `forms[].surface` | Sí | Forma superficial cerrada (flexiones, contracciones). |
+| `pronunciationKey` | No | Clave `<idioma>/<slug>` del catálogo de pronunciación. |
+| `ipa` / `reading` / `romaji` | No | Etiqueta fonética o lectura cuando el pipeline la conoce. |
+
+Reglas de resolución (ADR-081): solo resuelve lo declarado (expresión
+multi-palabra más larga, forma exacta y lema exacto); lo no declarado queda
+`UNKNOWN`, nunca se compone una traducción palabra a palabra. La lección puede
+desambiguar sentidos (`preferredSenseIds`) y la UI muestra las alternativas.
+Si hay ambigüedad real, se muestran varios sentidos etiquetados.
+
+Japonés (ADR-082): las lecturas morfológicas viven aparte en
+`lexicon/<courseId>-readings.json`, con `start`/`end` en unidades UTF-16 y
+`reading`/`romaji` por token (generado en build con SudachiPy; el APK no lleva
+segmentador). Ese archivo no usa `lexicon-v1.json`.
+
+Generación y auditoría:
+
+```bash
+python3 tools/glossary/build_lexicon.py \
+  --course content/content-es-en/src/main/assets/courses/es-en/course.json \
+  --format compact --out content/content-es-en/src/main/assets/lexicon/es-en.json
+python3 tools/glossary/build_lexicon.py --validate content/*/src/main/assets/lexicon/es-*.json
+python3 tools/glossary/build_lexicon.py \
+  --course content/content-es-en/src/main/assets/courses/es-en/course.json --audit
+```
 
 ## Nuevas variantes de ejercicio
 
@@ -407,4 +472,5 @@ ejercicio conversacional extra.
 Estado F0.3: `validateContent` enruta cada `course.json` y cada fixture por
 su `schemaVersion` y lo valida contra `course-v1.json` o `course-v2.json`.
 Los cuatro cursos están en v2 desde ADR-041; el fixture B2 de `es-en` también
-se valida contra v2 en cada corrida.
+se valida contra v2 en cada corrida. Desde ADR-081 el mismo gate valida cada
+`assets/lexicon/*.json` contra `lexicon-v1.json` (excepto las lecturas ja).

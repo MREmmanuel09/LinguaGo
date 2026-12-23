@@ -14,6 +14,11 @@
 >
 > La Fase 0 valida la viabilidad técnica de las decisiones en una rama de
 > spikes y no toca código de producción.
+>
+> **Estado actual (2026-12-22):** 25 módulos Gradle; 4 cursos con 1.020
+> lecciones y 9.520 ejercicios cada uno (4.080 / 38.080 en total); ~55.700
+> líneas Kotlin y 352 archivos `.kt` (main + test + androidTest). El inventario
+> de §4.1 conserva el snapshot del 2026-11-22.
 
 ---
 
