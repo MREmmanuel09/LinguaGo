@@ -6,6 +6,47 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [SemVer](https://semver.org/lang/es/).
 Pre-1.0: los cambios incompatibles pueden ocurrir en `0.y.0`.
 
+## [3.11.0] - 2026-12-22
+
+### Añadido
+
+- **Glosario canónico y de sonidos:** léxico versionado por curso (lema,
+  sentidos, formas y pronunciación) con resolución exacta sin heurísticas,
+  IPA por forma en en/pt/fr, kana y romaji en ja, sentidos preferidos por
+  lección y alternativas visibles. Nuevo `lexicon-v1.json` validado en
+  `validateContent` (ADR-081).
+- **Pronunciación por palabra:** tap en el enunciado resalta la palabra,
+  reproduce su audio y abre el tooltip con botón de repetición; cadena de
+  fallback clip verificado por SHA-256 → Piper/lexicón → TTS del sistema.
+- **Clips de voz japoneses offline:** 769 clips Opus generados en build con
+  MeloTTS (MIT) y manifiesto de hashes; las 38 lecturas de una mora quedan al
+  TTS del sistema por limitación del modelo (ADR-082).
+- **Pantalla de glosario consultable** desde Perfil: búsqueda en idioma meta y
+  español, filtros por inicial/pronunciación/categoría y audio por entrada.
+- **Reparto de contenido por flavor:** cada APK empaqueta solo su curso y el
+  flavor `full` los cuatro; reconciliación del curso activo al arranque,
+  estados vacíos y packs/lecturas en assets globales (ADR-083).
+- **Lecturas japonesas contextuales** (何 → なん antes de です/年) validadas
+  contra los ejercicios KanjiReading (58/58).
+
+### Cambiado
+
+- El glosario de lección se resuelve con el léxico canónico y el glosario de
+  respaldo queda como semilla temporal solo en inglés.
+- Herramientas de contenido (`tools/glossary`) y de audio (`tools/tts`)
+  ampliadas con auditoría en dos direcciones, validación, overrides curados,
+  enriquecimiento IPA y QA de escucha.
+
+### Corregido
+
+- Pseudo-traducciones tipo «expresión figurada» fuera del léxico.
+
+### Documentación
+
+- ADR-070 a 080 reconstruidos desde el código con evidencia; índice hasta
+  ADR-083; contrato del léxico en `CONTENT_FORMAT.md` y cifras del README
+  actualizadas.
+
 ## [3.10.0] - 2026-12-11
 
 ### Añadido

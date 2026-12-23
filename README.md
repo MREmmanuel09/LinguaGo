@@ -10,7 +10,7 @@ Software propietario · Sin anuncios · Sin backend · 100% offline · Vidas con
 recuperación rápida
 
 [![CI](https://github.com/MREmmanuel09/LinguaGo/actions/workflows/ci.yml/badge.svg)](https://github.com/MREmmanuel09/LinguaGo/actions/workflows/ci.yml)
-![version](https://img.shields.io/badge/version-3.5.4-blue)
+![version](https://img.shields.io/badge/version-3.11.0-blue)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-26%2B-3DDC84?logo=android&logoColor=white)
 ![License](https://img.shields.io/badge/license-Proprietary-red)
@@ -44,22 +44,22 @@ flowchart LR
 
 ## Descargar APK
 
-**[LinguaGo 3.5.4 - APK global](https://github.com/MREmmanuel09/LinguaGo/releases/tag/v3.5.4)**
+**[LinguaGo 3.11.0 - APK global](https://github.com/MREmmanuel09/LinguaGo/releases/tag/v3.11.0)**
 (firma de distribución `CN=LinguaGo`; instalación manual con "origen desconocido").
 
 - Android 8.0+ · APK global universal (~401 MB) o variante **arm64** (~360 MB), con los 4 cursos y sus modelos de voz.
 - Checksums en el release (`SHA256SUMS.txt`).
-- La release 3.5.4 incluye tipografía más grande y legible, corrección del
-  contraste en modo oscuro, el desplegable «Ver por qué» del feedback y los APK
-  firmados con v2/v3 para facilitar la instalación. Mantiene el examen con
-  5 vidas, el cierre anticipado y el audio a 0.50x de 3.5.3.
+- La release 3.11.0 estrena el **glosario canónico** con pronunciación por
+  palabra (IPA y lecturas japonesas), clips de voz japoneses offline, la
+  pantalla de glosario consultable desde Perfil y el reparto de contenido por
+  flavor (cada APK lleva solo su curso; el `full` lleva los cuatro).
 
 ## Documentación
 
 | Documento | Contenido |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Mapa técnico: capas, módulos, patrones, stack, datos, sync, testing |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | 72 ADRs con índice y registro de pendientes |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | 84 ADRs con índice y registro de pendientes |
 | [docs/KMP_MIGRATION_PLAN.md](docs/KMP_MIGRATION_PLAN.md) | Plan de migración a Kotlin Multiplatform (Android + iOS): fases, riesgos y criterios de aceptación |
 | [docs/CONTENT_FORMAT.md](docs/CONTENT_FORMAT.md) | Contrato del contenido v2: lecciones, ejercicios, micro-clase y glosario |
 | [CONTENT_FORMAT.md](CONTENT_FORMAT.md) | Guía histórica del contrato v1 |
